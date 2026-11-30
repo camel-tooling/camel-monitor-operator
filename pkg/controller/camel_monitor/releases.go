@@ -76,23 +76,23 @@ var (
 		Timeout: 10 * time.Second,
 	}
 
-	defaultCamelMainMavenCoordinates       = "org.apache.camel:camel-core"
-	defaultCamelQuarkusMavenCoordinates    = "io.quarkus.platform:quarkus-camel-bom"
-	defaultCamelSpringBootMavenCoordinates = "org.apache.camel.springboot:camel-spring-boot-bom"
+	defaultCamelMainMavenGA       = "org.apache.camel:camel-core"
+	defaultCamelQuarkusMavenGA    = "io.quarkus.platform:quarkus-camel-bom"
+	defaultCamelSpringBootMavenGA = "org.apache.camel.springboot:camel-spring-boot-bom"
 )
 
 const (
 	cacheMetadataTTL = 24 * time.Hour
 	maxErrorBodySize = 16 * 1024
 
-	camelMainMavenCoordinatesEnvVariable       = "CAMEL_MAIN_MAVEN_COORDINATES"
-	camelQuarkusMavenCoordinatesEnvVariable    = "CAMEL_QUARKUS_MAVEN_COORDINATES"
-	camelSpringBootMavenCoordinatesEnvVariable = "CAMEL_SPRING_BOOT_MAVEN_COORDINATES"
+	camelMainMavenGAEnvVariable       = "CAMEL_MAIN_MAVEN_GA"
+	camelQuarkusMavenGAEnvVariable    = "CAMEL_QUARKUS_MAVEN_GA"
+	camelSpringBootMavenGAEnvVariable = "CAMEL_SPRING_BOOT_MAVEN_GA"
 )
 
 // GetCamelMainMetadata is in charge to recover the Camel Main maven metadata.
 func GetCamelMainMetadata(ctx context.Context) (MavenMetadata, error) {
-	camelMainMavenMetadataURL, err := metadataURLFromEnv(camelMainMavenCoordinatesEnvVariable, defaultCamelMainMavenCoordinates)
+	camelMainMavenMetadataURL, err := metadataURLFromEnv(camelMainMavenGAEnvVariable, defaultCamelMainMavenGA)
 	if err != nil {
 		return MavenMetadata{}, err
 	}
@@ -116,7 +116,7 @@ func GetCamelMainMetadata(ctx context.Context) (MavenMetadata, error) {
 // 1. to get the quarkus platform version
 // 2. to get the camel quarkus core version used in such a platform.
 func GetCamelQuarkusMetadata(ctx context.Context) (MavenMetadata, error) {
-	camelQuarkusMavenMetadataURL, err := metadataURLFromEnv(camelQuarkusMavenCoordinatesEnvVariable, defaultCamelQuarkusMavenCoordinates)
+	camelQuarkusMavenMetadataURL, err := metadataURLFromEnv(camelQuarkusMavenGAEnvVariable, defaultCamelQuarkusMavenGA)
 	if err != nil {
 		return MavenMetadata{}, err
 	}
@@ -140,7 +140,7 @@ func GetCamelQuarkusMetadata(ctx context.Context) (MavenMetadata, error) {
 
 // GetCamelSpringBootMetadata is in charge to recover the Camel Spring Boot metadata.
 func GetCamelSpringBootMetadata(ctx context.Context) (MavenMetadata, error) {
-	camelSpringBootMavenMetadataURL, err := metadataURLFromEnv(camelSpringBootMavenCoordinatesEnvVariable, defaultCamelSpringBootMavenCoordinates)
+	camelSpringBootMavenMetadataURL, err := metadataURLFromEnv(camelSpringBootMavenGAEnvVariable, defaultCamelSpringBootMavenGA)
 	if err != nil {
 		return MavenMetadata{}, err
 	}

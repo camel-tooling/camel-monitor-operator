@@ -482,7 +482,7 @@ func TestCamelMainMavenMetadataCustomCoordinates(t *testing.T) {
 	defer server.Close()
 
 	t.Setenv("MAVEN_BASE_REPO_URL", server.URL)
-	t.Setenv("CAMEL_MAIN_MAVEN_COORDINATES", "com.example:my-camel-core")
+	t.Setenv("CAMEL_MAIN_MAVEN_GA", "com.example:my-camel-core")
 
 	meta, err := GetCamelMainMetadata(context.Background())
 	require.NoError(t, err)
@@ -491,9 +491,9 @@ func TestCamelMainMavenMetadataCustomCoordinates(t *testing.T) {
 
 func TestCamelMainMavenMetadataInvalidCoordinates(t *testing.T) {
 	cleanCache(t)
-	t.Setenv("CAMEL_MAIN_MAVEN_COORDINATES", "org/apache/camel/camel-core/maven-metadata.xml")
+	t.Setenv("CAMEL_MAIN_MAVEN_GA", "org/apache/camel/camel-core/maven-metadata.xml")
 
 	_, err := GetCamelMainMetadata(context.Background())
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "CAMEL_MAIN_MAVEN_COORDINATES: invalid Maven coordinates")
+	assert.Contains(t, err.Error(), "CAMEL_MAIN_MAVEN_GA: invalid Maven coordinates")
 }
