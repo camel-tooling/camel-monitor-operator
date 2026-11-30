@@ -650,7 +650,7 @@ func setMonitoringCondition(app, targetApp *v1alpha1.CamelMonitor, pods []v1alph
 
 	if podCpuPressure(pods) {
 		cpuPressureCondition = metav1.ConditionTrue
-		cpuPressureMessage = "At least one Pod has JVM memory pressure"
+		cpuPressureMessage = "At least one Pod has CPU pressure"
 	}
 
 	targetApp.Status.AddCondition(metav1.Condition{
