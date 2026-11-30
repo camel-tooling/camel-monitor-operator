@@ -89,9 +89,9 @@ TEST_ADVANCED_PARALLEL_COUNT ?= 2
 
 BUILD_PROVIDER ?= Camel Tooling
 BUILD_MAVEN_BASE_REPO ?= https://repo1.maven.org/maven2
-BUILD_MAVEN_MAIN_META ?= org/apache/camel/camel-core/maven-metadata.xml
-BUILD_MAVEN_QUARKUS_META ?= io/quarkus/platform/quarkus-camel-bom/maven-metadata.xml
-BUILD_MAVEN_SPRINGBOOT_META ?= org/apache/camel/springboot/camel-spring-boot-bom/maven-metadata.xml
+BUILD_MAVEN_MAIN_GA ?= org.apache.camel:camel-core
+BUILD_MAVEN_QUARKUS_GA ?= io.quarkus.platform:quarkus-camel-bom
+BUILD_MAVEN_SPRINGBOOT_GA ?= org.apache.camel.springboot:camel-spring-boot-bom
 
 # Get the currently used golang install path (in GOPATH/bin, unless GOBIN is set)
 ifeq (,$(shell go env GOBIN))
@@ -106,9 +106,9 @@ GOLDFLAGS += -X github.com/camel-tooling/camel-monitor-operator/pkg/util/default
 else
 $(error Could not retrieve a valid Git Commit)
 endif
-GOLDFLAGS += -X github.com/camel-tooling/camel-monitor-operator/pkg/controller/camel_monitor.defaultCamelMainMavenMetadata=$(BUILD_MAVEN_MAIN_META)
-GOLDFLAGS += -X github.com/camel-tooling/camel-monitor-operator/pkg/controller/camel_monitor.defaultCamelQuarkusMavenMetadata=$(BUILD_MAVEN_QUARKUS_META)
-GOLDFLAGS += -X github.com/camel-tooling/camel-monitor-operator/pkg/controller/camel_monitor.defaultCamelSpringBootMavenMetadata=$(BUILD_MAVEN_SPRINGBOOT_META)
+GOLDFLAGS += -X github.com/camel-tooling/camel-monitor-operator/pkg/controller/camel_monitor.defaultCamelMainMavenGA=$(BUILD_MAVEN_MAIN_GA)
+GOLDFLAGS += -X github.com/camel-tooling/camel-monitor-operator/pkg/controller/camel_monitor.defaultCamelQuarkusMavenGA=$(BUILD_MAVEN_QUARKUS_GA)
+GOLDFLAGS += -X github.com/camel-tooling/camel-monitor-operator/pkg/controller/camel_monitor.defaultCamelSpringBootMavenGA=$(BUILD_MAVEN_SPRINGBOOT_GA)
 
 GOFLAGS = -ldflags "$(GOLDFLAGS)" -trimpath
 
