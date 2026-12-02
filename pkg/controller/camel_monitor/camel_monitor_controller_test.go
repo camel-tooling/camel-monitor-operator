@@ -19,16 +19,20 @@ package monitor
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/camel-tooling/camel-monitor-operator/pkg/apis/camel/v1alpha1"
 	"github.com/camel-tooling/camel-monitor-operator/pkg/internal"
 	"github.com/camel-tooling/camel-monitor-operator/pkg/platform"
+	"github.com/camel-tooling/camel-monitor-operator/pkg/util/log"
+	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	"github.com/stretchr/testify/require"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
@@ -375,4 +379,65 @@ func TestReconcileApp_NotDueYetIsRequeuedAtNextCycle(t *testing.T) {
 	var got v1alpha1.CamelMonitor
 	require.NoError(t, fakeClient.Get(context.TODO(), types.NamespacedName{Name: "test-app", Namespace: "default"}, &got))
 	require.Empty(t, got.Status.Phase)
+}
+
+func TestReconcileApp_NewActionsAreNotShared(t *testing.T) {
+	r := &reconcileApp{hasPrometheusCRDs: true, hasGrafanaCRDs: true}
+
+	first := r.newActions(log.Logger{})
+	second := r.newActions(log.Logger{})
+
+	require.Len(t, first, 1)
+	require.Len(t, second, 1)
+	// Every reconcile gets its own instances, as they hold the logger of the CamelMonitor.
+	require.NotSame(t, first[0], second[0])
+}
+
+func TestReconcileApp_PrometheusRuleAlertsAreCreatedOnce(t *testing.T) {
+	t.Setenv("CREATE_PROMETHEUS_RULE", "true")
+
+	fakeClient, err := internal.NewFakeClient()
+	require.NoError(t, err)
+
+	r := &reconcileApp{client: fakeClient, hasPrometheusCRDs: true}
+
+	var wg sync.WaitGroup
+
+	for range 10 {
+		wg.Go(func() {
+			require.NoError(t, r.addPrometheusRuleAlertsOnce(context.TODO(), "default"))
+		})
+	}
+
+	wg.Wait()
+
+	rule := &monitoringv1.PrometheusRule{}
+	require.NoError(t, fakeClient.Get(context.TODO(), types.NamespacedName{Name: "camel-monitor-alerts", Namespace: "default"}, rule))
+
+	// Once done, it is not created again, even for another namespace.
+	require.NoError(t, r.addPrometheusRuleAlertsOnce(context.TODO(), "other"))
+	err = fakeClient.Get(context.TODO(), types.NamespacedName{Name: "camel-monitor-alerts", Namespace: "other"}, rule)
+	require.True(t, k8serrors.IsNotFound(err))
+}
+
+func TestReconcileApp_PrometheusRuleAlertsDisabled(t *testing.T) {
+	for name, r := range map[string]*reconcileApp{
+		"no Prometheus CRDs": {hasPrometheusCRDs: false},
+		"not enabled":        {hasPrometheusCRDs: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CREATE_PROMETHEUS_RULE", "")
+
+			fakeClient, err := internal.NewFakeClient()
+			require.NoError(t, err)
+
+			r.client = fakeClient
+
+			require.NoError(t, r.addPrometheusRuleAlertsOnce(context.TODO(), "default"))
+
+			rule := &monitoringv1.PrometheusRule{}
+			err = fakeClient.Get(context.TODO(), types.NamespacedName{Name: "camel-monitor-alerts", Namespace: "default"}, rule)
+			require.True(t, k8serrors.IsNotFound(err))
+		})
+	}
 }
