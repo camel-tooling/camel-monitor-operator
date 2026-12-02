@@ -43,9 +43,6 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// Actions are cached here for performance reasons.
-var actions = []Action{}
-
 func Add(ctx context.Context, mgr manager.Manager, c client.Client) error {
 	hasPrometheusAPI, err := prometheusCRDExists(c)
 	if err != nil {
@@ -118,6 +115,8 @@ type reconcileApp struct {
 	startedAt time.Time
 	// shuffled holds the CamelMonitors (types.NamespacedName) already shuffled by this operator instance.
 	shuffled sync.Map
+	// alertsOnce makes sure the generic PrometheusRule alert is created only once by this operator instance.
+	alertsOnce sync.Once
 }
 
 func (r *reconcileApp) Reconcile(ctx context.Context, request reconcile.Request) (reconcile.Result, error) {
@@ -147,28 +146,16 @@ func (r *reconcileApp) Reconcile(ctx context.Context, request reconcile.Request)
 		return reconcile.Result{RequeueAfter: remaining}, nil
 	}
 
-	if len(actions) == 0 {
-		actions = []Action{
-			NewMonitorAction(r.hasPrometheusCRDs, r.hasGrafanaCRDs),
-		}
-		// when we initialize, we create the PrometheusRule alert as well.
-		if r.hasPrometheusCRDs && platform.GetCreatePrometheusRuleAlerts() == "true" {
-			err := addPrometheusRuleAlerts(ctx, r.client, request.Namespace)
-			if err != nil {
-				return reconcile.Result{}, err
-			}
-
-			log.Infof("Added a generic alert PrometheusRule in %s namespace", request.Namespace)
-		}
+	// when we initialize, we create the PrometheusRule alert as well.
+	err = r.addPrometheusRuleAlertsOnce(ctx, request.Namespace)
+	if err != nil {
+		return reconcile.Result{}, err
 	}
 
 	target := instance.DeepCopy()
 	targetLog := rlog.ForCamelMonitor(target)
 
-	for _, a := range actions {
-		a.InjectClient(r.client)
-		a.InjectLogger(targetLog)
-
+	for _, a := range r.newActions(targetLog) {
 		if !a.CanHandle(target) {
 			continue
 		}
@@ -199,6 +186,40 @@ func (r *reconcileApp) Reconcile(ctx context.Context, request reconcile.Request)
 	}
 
 	return reconcile.Result{RequeueAfter: getPollingInterval(target)}, nil
+}
+
+// newActions returns the actions to run on a CamelMonitor. They are created on every reconcile as they hold the
+// logger of the CamelMonitor: sharing them would mix the logs of concurrent reconciles.
+func (r *reconcileApp) newActions(logger log.Logger) []Action {
+	actions := []Action{
+		NewMonitorAction(r.hasPrometheusCRDs, r.hasGrafanaCRDs),
+	}
+
+	for _, a := range actions {
+		a.InjectClient(r.client)
+		a.InjectLogger(logger)
+	}
+
+	return actions
+}
+
+// addPrometheusRuleAlertsOnce creates the generic alert PrometheusRule, if enabled, the first time it is called. Like
+// the other resources, it is not retried if it fails.
+func (r *reconcileApp) addPrometheusRuleAlertsOnce(ctx context.Context, namespace string) error {
+	var err error
+
+	r.alertsOnce.Do(func() {
+		if !r.hasPrometheusCRDs || platform.GetCreatePrometheusRuleAlerts() != "true" {
+			return
+		}
+
+		err = addPrometheusRuleAlerts(ctx, r.client, namespace)
+		if err == nil {
+			log.Infof("Added a generic alert PrometheusRule in %s namespace", namespace)
+		}
+	})
+
+	return err
 }
 
 // timeUntilNextPoll returns the time left until the next monitoring cycle of the CamelMonitor is due, which
