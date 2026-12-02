@@ -19,10 +19,13 @@ package monitor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -60,7 +63,7 @@ func TestGetMavenMetadata(t *testing.T) {
 	assert.Equal(t, "4.14.0", cached.Versioning.Latest)
 	assert.Equal(t, "4.14.0", cached.Versioning.Release)
 
-	target, err := getMavenMetadata(context.Background(), &cached, conf)
+	target, err := (&metadataCache{metadata: &cached}).get(context.Background(), conf)
 	require.NoError(t, err)
 
 	assert.Equal(t, cached.Versioning.Latest, target.Versioning.Latest)
@@ -83,7 +86,7 @@ func TestMissingMavenMetadata(t *testing.T) {
 
 	_, err := fetchMavenMetadata(context.Background(), conf)
 	require.Error(t, err)
-	_, err = getMavenMetadata(context.Background(), nil, conf)
+	_, err = (&metadataCache{}).get(context.Background(), conf)
 	require.Error(t, err)
 }
 
@@ -119,11 +122,105 @@ func TestRefreshCacheMavenMetadata(t *testing.T) {
 		checkBom:    false,
 	}
 
-	target, err := getMavenMetadata(context.Background(), &cached, conf)
+	target, err := (&metadataCache{metadata: &cached}).get(context.Background(), conf)
 	require.NoError(t, err)
 
 	assert.Equal(t, "4.14.0", target.Versioning.Latest)
 	assert.Equal(t, "4.14.0", target.Versioning.Release)
+}
+
+func newCountingServer(t *testing.T, status int, body string, delay time.Duration) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+
+	var calls atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		time.Sleep(delay)
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(server.Close)
+
+	return server, &calls
+}
+
+const camelCoreMetadata = `
+	<metadata>
+		<groupId>org.apache.camel</groupId>
+		<artifactId>camel-core</artifactId>
+		<versioning>
+			<latest>4.14.0</latest>
+			<release>4.14.0</release>
+		</versioning>
+	</metadata>`
+
+func TestMetadataCacheFailureIsCached(t *testing.T) {
+	server, calls := newCountingServer(t, http.StatusInternalServerError, "boom", 0)
+	cache := &metadataCache{}
+	conf := metadataConf{metadataUrl: server.URL}
+
+	_, err := cache.get(context.Background(), conf)
+	require.Error(t, err)
+
+	// The repository is not called again until the failure expires, the same error is returned.
+	_, err2 := cache.get(context.Background(), conf)
+	require.Equal(t, err, err2)
+	assert.Equal(t, int32(1), calls.Load())
+
+	cache.failedAt = time.Now().Add(-cacheErrorTTL - time.Second)
+
+	_, err = cache.get(context.Background(), conf)
+	require.Error(t, err)
+	assert.Equal(t, int32(2), calls.Load())
+}
+
+func TestMetadataCacheRecoversAfterFailure(t *testing.T) {
+	server, calls := newCountingServer(t, http.StatusOK, camelCoreMetadata, 0)
+	cache := &metadataCache{err: errors.New("previous failure"), failedAt: time.Now().Add(-cacheErrorTTL - time.Second)}
+
+	meta, err := cache.get(context.Background(), metadataConf{metadataUrl: server.URL})
+	require.NoError(t, err)
+	assert.Equal(t, "4.14.0", meta.Versioning.Release)
+	assert.Equal(t, int32(1), calls.Load())
+	assert.NoError(t, cache.err)
+}
+
+func TestMetadataCacheCanceledRequestIsNotCached(t *testing.T) {
+	server, _ := newCountingServer(t, http.StatusOK, camelCoreMetadata, 0)
+	cache := &metadataCache{}
+	conf := metadataConf{metadataUrl: server.URL}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := cache.get(ctx, conf)
+	require.Error(t, err)
+
+	meta, err := cache.get(context.Background(), conf)
+	require.NoError(t, err)
+	assert.Equal(t, "4.14.0", meta.Versioning.Release)
+}
+
+func TestMetadataCacheConcurrentCallsFetchOnce(t *testing.T) {
+	server, calls := newCountingServer(t, http.StatusOK, camelCoreMetadata, 100*time.Millisecond)
+	cache := &metadataCache{}
+	conf := metadataConf{metadataUrl: server.URL}
+
+	var wg sync.WaitGroup
+
+	for range 10 {
+		wg.Go(func() {
+			meta, err := cache.get(context.Background(), conf)
+			assert.NoError(t, err)
+			assert.Equal(t, "4.14.0", meta.Versioning.Release)
+		})
+	}
+
+	wg.Wait()
+
+	assert.Equal(t, int32(1), calls.Load())
 }
 
 func TestCamelMainMavenMetadata(t *testing.T) {
@@ -267,9 +364,9 @@ func TestCamelSpringBootMavenMetadata(t *testing.T) {
 func cleanCache(t *testing.T) {
 	t.Helper()
 
-	camelMainMetadataCache = nil
-	camelQuarkusMetadataCache = nil
-	camelSpringBootMetadataCache = nil
+	camelMainCache = &metadataCache{}
+	camelQuarkusCache = &metadataCache{}
+	camelSpringBootCache = &metadataCache{}
 }
 
 func TestCamelQuarkusMavenMetadata404(t *testing.T) {

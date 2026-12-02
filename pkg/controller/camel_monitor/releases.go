@@ -65,12 +65,20 @@ type metadataConf struct {
 	artifactId  string
 }
 
-var (
-	mavenMetadataMu sync.Mutex
+// metadataCache keeps the latest metadata fetched from a Maven repository, or the latest failure, for a limited time.
+// Every source has its own cache: concurrent reconciles asking for the same source wait for a single fetch and
+// share its outcome, whilst the other sources are not affected.
+type metadataCache struct {
+	mu       sync.Mutex
+	metadata *MavenMetadata
+	err      error
+	failedAt time.Time
+}
 
-	camelMainMetadataCache       *MavenMetadata
-	camelQuarkusMetadataCache    *MavenMetadata
-	camelSpringBootMetadataCache *MavenMetadata
+var (
+	camelMainCache       = &metadataCache{}
+	camelQuarkusCache    = &metadataCache{}
+	camelSpringBootCache = &metadataCache{}
 
 	releaseUpdateHttpClient = &http.Client{
 		Timeout: 10 * time.Second,
@@ -83,6 +91,9 @@ var (
 
 const (
 	cacheMetadataTTL = 24 * time.Hour
+	// cacheErrorTTL is how long a failure is remembered: the repository is not called again (by any of the
+	// monitored applications) until it expires.
+	cacheErrorTTL    = 5 * time.Minute
 	maxErrorBodySize = 16 * 1024
 
 	camelMainMavenGAEnvVariable       = "CAMEL_MAIN_MAVEN_GA"
@@ -102,14 +113,7 @@ func GetCamelMainMetadata(ctx context.Context) (MavenMetadata, error) {
 		checkBom:    false,
 	}
 
-	meta, err := getMavenMetadata(ctx, camelMainMetadataCache, conf)
-	if err != nil {
-		return MavenMetadata{}, err
-	}
-
-	camelMainMetadataCache = &meta
-
-	return *camelMainMetadataCache, nil
+	return camelMainCache.get(ctx, conf)
 }
 
 // GetCamelQuarkusMetadata is in charge to recover the Camel Quarkus maven metadata. We must make two request:
@@ -128,14 +132,7 @@ func GetCamelQuarkusMetadata(ctx context.Context) (MavenMetadata, error) {
 		artifactId:  "camel-quarkus-core",
 	}
 
-	meta, err := getMavenMetadata(ctx, camelQuarkusMetadataCache, conf)
-	if err != nil {
-		return MavenMetadata{}, err
-	}
-
-	camelQuarkusMetadataCache = &meta
-
-	return *camelQuarkusMetadataCache, nil
+	return camelQuarkusCache.get(ctx, conf)
 }
 
 // GetCamelSpringBootMetadata is in charge to recover the Camel Spring Boot metadata.
@@ -150,14 +147,7 @@ func GetCamelSpringBootMetadata(ctx context.Context) (MavenMetadata, error) {
 		checkBom:    false,
 	}
 
-	meta, err := getMavenMetadata(ctx, camelSpringBootMetadataCache, conf)
-	if err != nil {
-		return MavenMetadata{}, err
-	}
-
-	camelSpringBootMetadataCache = &meta
-
-	return *camelSpringBootMetadataCache, nil
+	return camelSpringBootCache.get(ctx, conf)
 }
 
 func buildMetadataURL(meta string) string {
@@ -201,22 +191,37 @@ func mavenGroupPath(groupID string) string {
 	return strings.ReplaceAll(groupID, ".", "/")
 }
 
-// getMavenMetadata recover the metadata as expected in maven-metadata.xml file
+// get recover the metadata as expected in maven-metadata.xml file
 // (eg, https://repo1.maven.org/maven2/org/apache/camel/camel-core/maven-metadata.xml). It fetches the url if
-// the cache TTL has expired.
-func getMavenMetadata(ctx context.Context, cached *MavenMetadata, conf metadataConf) (MavenMetadata, error) {
-	mavenMetadataMu.Lock()
-	defer mavenMetadataMu.Unlock()
+// the cache TTL has expired. A failure is cached as well (see cacheErrorTTL), so that an unavailable repository
+// is not called by every reconcile.
+func (c *metadataCache) get(ctx context.Context, conf metadataConf) (MavenMetadata, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	if cached != nil &&
-		time.Now().Before(cached.FetchedAt.Add(cacheMetadataTTL)) {
-		return *cached, nil
+	now := time.Now()
+
+	if c.metadata != nil && now.Before(c.metadata.FetchedAt.Add(cacheMetadataTTL)) {
+		return *c.metadata, nil
+	}
+
+	if c.err != nil && now.Before(c.failedAt.Add(cacheErrorTTL)) {
+		return MavenMetadata{}, c.err
 	}
 
 	metadata, err := fetchMavenMetadata(ctx, conf)
 	if err != nil {
+		// A canceled request (for instance, the operator is stopping) says nothing about the repository.
+		if ctx.Err() == nil {
+			c.err = err
+			c.failedAt = now
+		}
+
 		return MavenMetadata{}, err
 	}
+
+	c.metadata = &metadata
+	c.err = nil
 
 	return metadata, nil
 }
