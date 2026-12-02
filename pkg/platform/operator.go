@@ -30,22 +30,23 @@ import (
 )
 
 const (
-	OperatorWatchNamespaceEnvVariable     = "WATCH_NAMESPACE"
-	OperatorNamespaceEnvVariable          = "NAMESPACE"
-	createPrometheusPodMonitorEnvVariable = "CREATE_PROMETHEUS_POD_MONITOR"
-	createPrometheusRulesEnvVariable      = "CREATE_PROMETHEUS_RULE"
-	createGrafanaDashboardEnvVariable     = "CREATE_GRAFANA_DASHBOARD"
-	PrometheusLabelEnvVariable            = "PROMETHEUS_LABEL"
-	PrometheusRuleLabelEnvVariable        = "PROMETHEUS_RULE_LABEL"
-	GrafanaLabelEnvVariable               = "GRAFANA_LABEL"
-	GrafanaDatasourceEnvVariable          = "GRAFANA_DS"
-	maxIdleEnvVariable                    = "MAX_IDLE_SEC"
-	checkVersionUpgradeEnvVariable        = "CHECK_VERSION_UPGRADE"
-	mavenBaseRepoUrlEnvVariable           = "MAVEN_BASE_REPO_URL"
-	clientQPSEnvVariable                  = "CLIENT_QPS"
-	clientBurstEnvVariable                = "CLIENT_BURST"
-	maxConcurrentReconcilesEnvVariable    = "MAX_CONCURRENT_RECONCILES"
-	PollingShufflePercentEnvVariable      = "POLLING_SHUFFLE_PERCENT"
+	OperatorWatchNamespaceEnvVariable      = "WATCH_NAMESPACE"
+	OperatorNamespaceEnvVariable           = "NAMESPACE"
+	createPrometheusPodMonitorEnvVariable  = "CREATE_PROMETHEUS_POD_MONITOR"
+	createPrometheusRulesEnvVariable       = "CREATE_PROMETHEUS_RULE"
+	createGrafanaDashboardEnvVariable      = "CREATE_GRAFANA_DASHBOARD"
+	PrometheusLabelEnvVariable             = "PROMETHEUS_LABEL"
+	PrometheusRuleLabelEnvVariable         = "PROMETHEUS_RULE_LABEL"
+	GrafanaLabelEnvVariable                = "GRAFANA_LABEL"
+	GrafanaDatasourceEnvVariable           = "GRAFANA_DS"
+	maxIdleEnvVariable                     = "MAX_IDLE_SEC"
+	checkVersionUpgradeEnvVariable         = "CHECK_VERSION_UPGRADE"
+	mavenBaseRepoUrlEnvVariable            = "MAVEN_BASE_REPO_URL"
+	clientQPSEnvVariable                   = "CLIENT_QPS"
+	clientBurstEnvVariable                 = "CLIENT_BURST"
+	maxConcurrentReconcilesEnvVariable     = "MAX_CONCURRENT_RECONCILES"
+	PollingShufflePercentEnvVariable       = "POLLING_SHUFFLE_PERCENT"
+	maxConcurrentPodInspectionsEnvVariable = "MAX_CONCURRENT_POD_INSPECTIONS"
 
 	CamelMonitorLabelSelector = "LABEL_SELECTOR"
 
@@ -64,6 +65,7 @@ const (
 	defaultClientQPS                      float32 = 20
 	defaultClientBurst                    int     = 200
 	defaultMaxConcurrentReconciles        int     = 1
+	defaultMaxConcurrentPodInspections    int     = 5
 	defaultPollingShufflePercent          int     = 0
 
 	OperatorLockName = "camel-monitor-lock"
@@ -226,6 +228,14 @@ func GetClientBurst() int {
 // GetMaxConcurrentReconciles returns the max number of concurrent reconciles of the CamelMonitor controller. It fallbacks to default value.
 func GetMaxConcurrentReconciles() int {
 	return getOperatorEnvAsInt(maxConcurrentReconcilesEnvVariable, "max concurrent reconciles", defaultMaxConcurrentReconciles)
+}
+
+// GetMaxConcurrentPodInspections returns the max number of Pods of the same application scraped at the same time.
+// It fallbacks to default value. Invalid values fallback to default and values lower than 1 are adjusted to it.
+func GetMaxConcurrentPodInspections() int {
+	inspections := getOperatorEnvAsInt(maxConcurrentPodInspectionsEnvVariable, "max concurrent Pod inspections", defaultMaxConcurrentPodInspections)
+
+	return max(inspections, 1)
 }
 
 // GetPollingShufflePercent returns the percentage (0-100) of the polling interval used to spread the first monitoring of

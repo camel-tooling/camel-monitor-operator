@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	v1alpha1 "github.com/camel-tooling/camel-monitor-operator/pkg/apis/camel/v1alpha1"
@@ -56,6 +57,9 @@ type appObservabilityConf struct {
 }
 
 // getPods returns the pods backing the Camel application. You can provide an inspect flag to scrape health and metrics.
+// The ready Pods are scraped concurrently, so that the time spent is not proportional to the number of replicas. The
+// number of Pods scraped at the same time is limited (see platform.GetMaxConcurrentPodInspections). The returned Pods
+// keep the order of the Pod list.
 func getPods(httpClient http.Client, ctx context.Context, c client.Client, namespace string,
 	matchLabelsSelector map[string]string, obsConf appObservabilityConf, inspect bool, cpuLimit *string) ([]v1alpha1.PodInfo, error) {
 	var podsInfo []v1alpha1.PodInfo
@@ -70,8 +74,22 @@ func getPods(httpClient http.Client, ctx context.Context, c client.Client, names
 		return nil, err
 	}
 
-	for _, pod := range pods.Items {
-		readyCondition := kubernetes.GetPodCondition(pod, corev1.PodReady)
+	// Callers rely on nil to tell there is no Pod at all.
+	if len(pods.Items) == 0 {
+		return nil, nil
+	}
+
+	var (
+		wg        sync.WaitGroup
+		semaphore = make(chan struct{}, platform.GetMaxConcurrentPodInspections())
+	)
+
+	// Every inspection writes only its own element, which is allocated up front: the slice is never resized.
+	podsInfo = make([]v1alpha1.PodInfo, len(pods.Items))
+
+	for i := range pods.Items {
+		pod := &pods.Items[i]
+		readyCondition := kubernetes.GetPodCondition(*pod, corev1.PodReady)
 		isPodReady := readyCondition != nil && readyCondition.Status == corev1.ConditionTrue
 		podIp := pod.Status.PodIP
 
@@ -80,18 +98,26 @@ func getPods(httpClient http.Client, ctx context.Context, c client.Client, names
 			Status:         string(pod.Status.Phase),
 			Ready:          isPodReady,
 			InternalIP:     podIp,
-			JolokiaEnabled: kubernetes.JolokiaEnabled(pod),
+			JolokiaEnabled: kubernetes.JolokiaEnabled(*pod),
 		}
 		if readyCondition != nil {
 			podInfo.UptimeTimestamp = &metav1.Time{Time: readyCondition.LastTransitionTime.Time}
 		}
 
-		if isPodReady && inspect {
-			inspectPod(ctx, httpClient, &pod, &podInfo, podIp, obsConf, cpuLimit)
-		}
+		podsInfo[i] = podInfo
 
-		podsInfo = append(podsInfo, podInfo)
+		if isPodReady && inspect {
+			semaphore <- struct{}{}
+
+			wg.Go(func() {
+				defer func() { <-semaphore }()
+
+				inspectPod(ctx, httpClient, pod, &podsInfo[i], podIp, obsConf, cpuLimit)
+			})
+		}
 	}
+
+	wg.Wait()
 
 	return podsInfo, nil
 }

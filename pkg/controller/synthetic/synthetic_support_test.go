@@ -19,10 +19,12 @@ package synthetic
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,6 +36,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
+	ctrl "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 func TestAllPodsReady(t *testing.T) {
@@ -593,6 +596,151 @@ func TestGetPodsWithInspectionFailure(t *testing.T) {
 	assert.False(t, podsInfo[1].Ready)
 	assert.Equal(t, "", podsInfo[1].Reason)
 	assert.Equal(t, "", podsInfo[1].Reason)
+}
+
+func TestGetPodsInspectsReadyPodsConcurrently(t *testing.T) {
+	const podCount = 8
+	t.Setenv("MAX_CONCURRENT_POD_INSPECTIONS", "3")
+
+	var current, maxSeen atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/q/health" {
+			w.WriteHeader(http.StatusOK)
+
+			return
+		}
+
+		now := current.Add(1)
+		defer current.Add(-1)
+
+		for {
+			seen := maxSeen.Load()
+			if now <= seen || maxSeen.CompareAndSwap(seen, now) {
+				break
+			}
+		}
+
+		time.Sleep(100 * time.Millisecond)
+
+		_, _ = w.Write([]byte(`{"status":"UP"}`))
+	}))
+	defer server.Close()
+
+	host, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	require.NoError(t, err)
+
+	objs := make([]ctrl.Object, 0, podCount)
+	for i := range podCount {
+		objs = append(objs, &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      fmt.Sprintf("pod-%d", i),
+				Namespace: "default",
+				Labels:    map[string]string{"app": "test"},
+			},
+			Status: corev1.PodStatus{
+				Phase:      corev1.PodRunning,
+				PodIP:      host,
+				Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
+			},
+		})
+	}
+
+	fakeClient, err := internal.NewFakeClient(objs...)
+	require.NoError(t, err)
+
+	conf := appObservabilityConf{
+		HealthPorts:      []string{port},
+		MetricsPorts:     []string{port},
+		MetricsEndpoints: []string{"q/metrics"},
+		HealthEndpoints:  []string{"q/health"},
+	}
+
+	podsInfo, err := getPods(*server.Client(), context.Background(), fakeClient, "default",
+		map[string]string{"app": "test"}, conf, true, nil)
+	require.NoError(t, err)
+	require.Len(t, podsInfo, podCount)
+
+	for i, podInfo := range podsInfo {
+		// The order of the Pods is kept and each Pod gets its own result.
+		assert.Equal(t, fmt.Sprintf("pod-%d", i), podInfo.Name)
+		require.NotNil(t, podInfo.ObservabilityService)
+		assert.Equal(t, "q/health", podInfo.ObservabilityService.HealthEndpoint)
+		assert.Equal(t, "UP", podInfo.Runtime.Status)
+	}
+
+	assert.Greater(t, maxSeen.Load(), int32(1), "Pods must be scraped in parallel")
+	assert.LessOrEqual(t, maxSeen.Load(), int32(3), "parallelism must be limited")
+}
+
+func TestGetPodsInspectionsAreSequentialWhenLimitIsOne(t *testing.T) {
+	t.Setenv("MAX_CONCURRENT_POD_INSPECTIONS", "1")
+
+	var current, maxSeen atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/q/health" {
+			w.WriteHeader(http.StatusOK)
+
+			return
+		}
+
+		now := current.Add(1)
+		defer current.Add(-1)
+
+		for {
+			seen := maxSeen.Load()
+			if now <= seen || maxSeen.CompareAndSwap(seen, now) {
+				break
+			}
+		}
+
+		time.Sleep(20 * time.Millisecond)
+
+		_, _ = w.Write([]byte(`{"status":"UP"}`))
+	}))
+	defer server.Close()
+
+	host, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	require.NoError(t, err)
+
+	objs := make([]ctrl.Object, 0, 3)
+	for i := range 3 {
+		objs = append(objs, &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("pod-%d", i), Namespace: "default", Labels: map[string]string{"app": "test"}},
+			Status: corev1.PodStatus{
+				Phase:      corev1.PodRunning,
+				PodIP:      host,
+				Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
+			},
+		})
+	}
+
+	fakeClient, err := internal.NewFakeClient(objs...)
+	require.NoError(t, err)
+
+	conf := appObservabilityConf{
+		HealthPorts:      []string{port},
+		MetricsPorts:     []string{port},
+		MetricsEndpoints: []string{"q/metrics"},
+		HealthEndpoints:  []string{"q/health"},
+	}
+
+	podsInfo, err := getPods(*server.Client(), context.Background(), fakeClient, "default",
+		map[string]string{"app": "test"}, conf, true, nil)
+	require.NoError(t, err)
+	require.Len(t, podsInfo, 3)
+	assert.Equal(t, int32(1), maxSeen.Load())
+}
+
+func TestGetPodsNoPodReturnsNil(t *testing.T) {
+	fakeClient, err := internal.NewFakeClient()
+	require.NoError(t, err)
+
+	podsInfo, err := getPods(http.Client{}, context.Background(), fakeClient, "default",
+		map[string]string{"app": "test"}, appObservabilityConf{}, true, nil)
+	require.NoError(t, err)
+	assert.Nil(t, podsInfo)
 }
 
 func TestSetUptimeMetricsOK(t *testing.T) {
