@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-ARG CK_BASE_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal:9.8
+ARG CK_BASE_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal:latest
 
 FROM $CK_BASE_IMAGE AS base
 
