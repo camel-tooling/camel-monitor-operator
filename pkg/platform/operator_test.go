@@ -146,6 +146,27 @@ func TestGetMaxConcurrentReconciles(t *testing.T) {
 	})
 }
 
+func TestGetMaxConcurrentPodInspections(t *testing.T) {
+	tests := map[string]struct {
+		value    string
+		expected int
+	}{
+		"env value":                {"8", 8},
+		"default":                  {"", defaultMaxConcurrentPodInspections},
+		"invalid falls back":       {"abc", defaultMaxConcurrentPodInspections},
+		"zero is adjusted to one":  {"0", 1},
+		"negative is adjusted":     {"-3", 1},
+		"one means no parallelism": {"1", 1},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(maxConcurrentPodInspectionsEnvVariable, tt.value)
+			assert.Equal(t, tt.expected, GetMaxConcurrentPodInspections())
+		})
+	}
+}
+
 func TestGetPollingShufflePercent(t *testing.T) {
 	tests := map[string]struct {
 		value    string
