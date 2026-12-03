@@ -62,7 +62,7 @@ func (action *monitorAction) CanHandle(cmon *v1alpha1.CamelMonitor) bool {
 
 //nolint:nestif
 func (action *monitorAction) Handle(ctx context.Context, cmon *v1alpha1.CamelMonitor) (*v1alpha1.CamelMonitor, error) {
-	action.L.Infof("Monitoring App %s/%s with status %s", cmon.Namespace, cmon.Name, cmon.Status.Phase)
+	action.L.Infof("Monitoring App with status %s", cmon.Status.Phase)
 
 	objOwner, err := lookupObject(ctx, action.client,
 		cmon.Annotations[v1alpha1.MonitorImportedKindLabel], cmon.Namespace, cmon.Annotations[v1alpha1.MonitorImportedNameLabel])
