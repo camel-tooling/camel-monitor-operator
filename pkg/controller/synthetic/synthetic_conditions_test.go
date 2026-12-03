@@ -30,17 +30,24 @@ import (
 func TestPodPressureHelpers(t *testing.T) {
 	assert.False(t, podMemoryPressure(nil))
 	assert.False(t, podCpuPressure(nil))
+	assert.False(t, podFilePressure(nil))
 
 	pods := []v1alpha1.PodInfo{{}, {}}
 	assert.False(t, podMemoryPressure(pods))
 	assert.False(t, podCpuPressure(pods))
+	assert.False(t, podFilePressure(pods))
 
 	pods[1].HasMemoryPressure = true
 	assert.True(t, podMemoryPressure(pods))
 	assert.False(t, podCpuPressure(pods))
+	assert.False(t, podFilePressure(pods))
 
 	pods[1].HasCPUPressure = true
 	assert.True(t, podCpuPressure(pods))
+	assert.False(t, podFilePressure(pods))
+
+	pods[1].HasFilePressure = true
+	assert.True(t, podFilePressure(pods))
 }
 
 func TestSetMonitoringConditionHelperNoPods(t *testing.T) {
@@ -75,7 +82,42 @@ func TestSetMonitoringConditionHelperAllHealthy(t *testing.T) {
 	assert.Equal(t, metav1.ConditionTrue, target.Status.GetCondition(v1alpha1.ConditionTypeHealthy).Status)
 	assert.Equal(t, metav1.ConditionFalse, target.Status.GetCondition(v1alpha1.ConditionTypeMemoryPressure).Status)
 	assert.Equal(t, metav1.ConditionFalse, target.Status.GetCondition(v1alpha1.ConditionTypeCPUPressure).Status)
+	// No file descriptor metrics exposed by the Pod: no FilePressure condition at all
+	assert.Nil(t, target.Status.GetCondition(v1alpha1.ConditionTypeFilePressure))
 	assert.Equal(t, metav1.ConditionFalse, target.Status.GetCondition(v1alpha1.ConditionTypePressure).Status)
+}
+
+func TestSetMonitoringConditionHelperFilePressureAvailable(t *testing.T) {
+	target := &v1alpha1.CamelMonitor{}
+	pods := []v1alpha1.PodInfo{
+		{
+			Ready:            true,
+			ProcessFilesOpen: ptr.To(int64(10)),
+			ProcessFilesMax:  ptr.To(int64(1000)),
+			Runtime:          &v1alpha1.RuntimeInfo{Status: v1alpha1.PodStatusUP},
+		},
+	}
+
+	setMonitoringCondition(&v1alpha1.CamelMonitor{}, target, pods)
+
+	assert.Equal(t, metav1.ConditionFalse, target.Status.GetCondition(v1alpha1.ConditionTypeFilePressure).Status)
+	assert.Equal(t, "No file descriptor pressure detected", target.Status.GetCondition(v1alpha1.ConditionTypeFilePressure).Message)
+
+	// Pressure is detected on the Pod: the condition and the aggregated one turn True
+	pods[0].HasFilePressure = true
+	setMonitoringCondition(&v1alpha1.CamelMonitor{}, target, pods)
+
+	assert.Equal(t, metav1.ConditionTrue, target.Status.GetCondition(v1alpha1.ConditionTypeFilePressure).Status)
+	assert.Equal(t, metav1.ConditionTrue, target.Status.GetCondition(v1alpha1.ConditionTypePressure).Status)
+	assert.Contains(t, target.Status.GetCondition(v1alpha1.ConditionTypePressure).Message, v1alpha1.ConditionTypeFilePressure)
+
+	// The Pod stops exposing the metrics: the stale condition must be removed
+	pods[0].ProcessFilesOpen = nil
+	pods[0].ProcessFilesMax = nil
+	pods[0].HasFilePressure = false
+	setMonitoringCondition(&v1alpha1.CamelMonitor{}, target, pods)
+
+	assert.Nil(t, target.Status.GetCondition(v1alpha1.ConditionTypeFilePressure))
 }
 
 func TestSetMonitoringConditionHelperMissingReplicasAndPressure(t *testing.T) {
@@ -87,6 +129,9 @@ func TestSetMonitoringConditionHelperMissingReplicasAndPressure(t *testing.T) {
 			Ready:             true,
 			HasMemoryPressure: true,
 			HasCPUPressure:    true,
+			HasFilePressure:   true,
+			ProcessFilesOpen:  ptr.To(int64(950)),
+			ProcessFilesMax:   ptr.To(int64(1000)),
 			Runtime:           &v1alpha1.RuntimeInfo{Status: v1alpha1.PodStatusUP},
 		},
 	}
@@ -97,6 +142,8 @@ func TestSetMonitoringConditionHelperMissingReplicasAndPressure(t *testing.T) {
 	assert.Equal(t, metav1.ConditionTrue, target.Status.GetCondition(v1alpha1.ConditionTypeMemoryPressure).Status)
 	assert.Equal(t, metav1.ConditionTrue, target.Status.GetCondition(v1alpha1.ConditionTypeCPUPressure).Status)
 	assert.Equal(t, "At least one Pod has CPU pressure", target.Status.GetCondition(v1alpha1.ConditionTypeCPUPressure).Message)
+	assert.Equal(t, metav1.ConditionTrue, target.Status.GetCondition(v1alpha1.ConditionTypeFilePressure).Status)
+	assert.Equal(t, "At least one Pod has file descriptor pressure", target.Status.GetCondition(v1alpha1.ConditionTypeFilePressure).Message)
 	assert.Equal(t, metav1.ConditionTrue, target.Status.GetCondition(v1alpha1.ConditionTypePressure).Status)
 }
 

@@ -399,7 +399,32 @@ func collectMetrics(ctx context.Context, httpClient http.Client, podInfo *v1alph
 		}
 	}
 
+	setFilePressure(metrics, podInfo, obsConf)
+
 	return true, true, nil
+}
+
+func setFilePressure(metrics map[string]*dto.MetricFamily, podInfo *v1alpha1.PodInfo, obsConf appObservabilityConf) {
+	if _, ok := metrics[v1alpha1.Metric_process_files_open]; ok {
+		filesOpen := getGauge(metrics, v1alpha1.Metric_process_files_open, obsConf)
+		if filesOpen != nil {
+			podInfo.ProcessFilesOpen = new(int64(*filesOpen))
+		}
+	}
+
+	if _, ok := metrics[v1alpha1.Metric_process_files_max]; ok {
+		filesMax := getGauge(metrics, v1alpha1.Metric_process_files_max, obsConf)
+		if filesMax != nil {
+			podInfo.ProcessFilesMax = new(int64(*filesMax))
+		}
+	}
+
+	if podInfo.ProcessFilesOpen != nil && podInfo.ProcessFilesMax != nil && *podInfo.ProcessFilesMax > 0 {
+		filePercentage := float64(*podInfo.ProcessFilesOpen) / float64(*podInfo.ProcessFilesMax) * 100
+		if filePercentage >= 90 {
+			podInfo.HasFilePressure = true
+		}
+	}
 }
 
 func parseMetrics(reader io.Reader) (map[string]*dto.MetricFamily, error) {
@@ -614,7 +639,11 @@ func setMonitoringCondition(app, targetApp *v1alpha1.CamelMonitor, pods []v1alph
 			Message: "No active Pod available",
 		})
 		// These are calculated from the Pods
-		targetApp.Status.RemoveCondition(v1alpha1.ConditionTypeMemoryPressure, v1alpha1.ConditionTypeCPUPressure)
+		targetApp.Status.RemoveCondition(
+			v1alpha1.ConditionTypeMemoryPressure,
+			v1alpha1.ConditionTypeCPUPressure,
+			v1alpha1.ConditionTypeFilePressure,
+		)
 		targetApp.Status.SetPressureCondition()
 
 		return
@@ -682,6 +711,27 @@ func setMonitoringCondition(app, targetApp *v1alpha1.CamelMonitor, pods []v1alph
 		Message: cpuPressureMessage,
 	})
 
+	// The file descriptor metrics may not be exposed by the application (ie, Camel Main
+	// before 4.24.0), in which case we don't want to report a misleading "no pressure".
+	if podFilePressureAvailable(pods) {
+		filePressureCondition := metav1.ConditionFalse
+		filePressureMessage := "No file descriptor pressure detected"
+
+		if podFilePressure(pods) {
+			filePressureCondition = metav1.ConditionTrue
+			filePressureMessage = "At least one Pod has file descriptor pressure"
+		}
+
+		targetApp.Status.AddCondition(metav1.Condition{
+			Type:    v1alpha1.ConditionTypeFilePressure,
+			Status:  filePressureCondition,
+			Reason:  "FilePressure",
+			Message: filePressureMessage,
+		})
+	} else {
+		targetApp.Status.RemoveCondition(v1alpha1.ConditionTypeFilePressure)
+	}
+
 	targetApp.Status.SetPressureCondition()
 }
 
@@ -698,6 +748,27 @@ func podMemoryPressure(pods []v1alpha1.PodInfo) bool {
 func podCpuPressure(pods []v1alpha1.PodInfo) bool {
 	for _, pod := range pods {
 		if pod.HasCPUPressure {
+			return true
+		}
+	}
+
+	return false
+}
+
+func podFilePressure(pods []v1alpha1.PodInfo) bool {
+	for _, pod := range pods {
+		if pod.HasFilePressure {
+			return true
+		}
+	}
+
+	return false
+}
+
+// podFilePressureAvailable returns true if at least one Pod exposes the file descriptor metrics.
+func podFilePressureAvailable(pods []v1alpha1.PodInfo) bool {
+	for _, pod := range pods {
+		if pod.ProcessFilesOpen != nil && pod.ProcessFilesMax != nil {
 			return true
 		}
 	}

@@ -73,6 +73,7 @@ func TestSetPressureCondition(t *testing.T) {
 	// all pressure conditions False
 	status.AddCondition(metav1.Condition{Type: ConditionTypeMemoryPressure, Status: metav1.ConditionFalse})
 	status.AddCondition(metav1.Condition{Type: ConditionTypeCPUPressure, Status: metav1.ConditionFalse})
+	status.AddCondition(metav1.Condition{Type: ConditionTypeFilePressure, Status: metav1.ConditionFalse})
 	status.SetPressureCondition()
 	pressure := status.GetCondition(ConditionTypePressure)
 	require.NotNil(t, pressure)
@@ -89,11 +90,12 @@ func TestSetPressureCondition(t *testing.T) {
 
 	// all pressure conditions True
 	status.AddCondition(metav1.Condition{Type: ConditionTypeMemoryPressure, Status: metav1.ConditionTrue})
+	status.AddCondition(metav1.Condition{Type: ConditionTypeFilePressure, Status: metav1.ConditionTrue})
 	status.SetPressureCondition()
 	pressure = status.GetCondition(ConditionTypePressure)
 	require.NotNil(t, pressure)
 	assert.Equal(t, metav1.ConditionTrue, pressure.Status)
-	assert.Equal(t, "Pressure detected: MemoryPressure, CPUPressure", pressure.Message)
+	assert.Equal(t, "Pressure detected: MemoryPressure, CPUPressure, FilePressure", pressure.Message)
 
 	// pressure conditions removed: the aggregated condition must not report a stale value
 	status.RemoveCondition(PressureConditionTypes()...)

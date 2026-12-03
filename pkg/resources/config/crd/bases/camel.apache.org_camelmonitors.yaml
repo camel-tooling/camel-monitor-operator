@@ -185,6 +185,10 @@ spec:
                       description: If true indicates that the CPU usage is approximating
                         dangerously to the cap
                       type: boolean
+                    hasFilePressure:
+                      description: If true indicates that the open file descriptor
+                        usage is approximating dangerously to the cap
+                      type: boolean
                     hasMemoryPressure:
                       description: If true indicates that the memory usage is approximating
                         dangerously to the cap
@@ -230,6 +234,15 @@ spec:
                     processCPUUsed:
                       description: How much CPU (in millicores) the process is consuming
                       type: string
+                    processFilesMax:
+                      description: Maximum number of file descriptors the process
+                        is allowed to open
+                      format: int64
+                      type: integer
+                    processFilesOpen:
+                      description: How many file descriptors the process is using
+                      format: int64
+                      type: integer
                     ready:
                       description: the Pod readiness
                       type: boolean
