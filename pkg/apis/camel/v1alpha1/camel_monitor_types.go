@@ -136,10 +136,16 @@ type PodInfo struct {
 	JVMMemoryUsed *int64 `json:"jvmMemoryUsed,omitempty"`
 	// How much memory (in bytes) the process is allowed to consume
 	JVMMemoryMax *int64 `json:"jvmMemoryMax,omitempty"`
+	// How many file descriptors the process is using
+	ProcessFilesOpen *int64 `json:"processFilesOpen,omitempty"`
+	// Maximum number of file descriptors the process is allowed to open
+	ProcessFilesMax *int64 `json:"processFilesMax,omitempty"`
 	// If true indicates that the memory usage is approximating dangerously to the cap
 	HasMemoryPressure bool `json:"hasMemoryPressure,omitempty"`
 	// If true indicates that the CPU usage is approximating dangerously to the cap
 	HasCPUPressure bool `json:"hasCPUPressure,omitempty"`
+	// If true indicates that the open file descriptor usage is approximating dangerously to the cap
+	HasFilePressure bool `json:"hasFilePressure,omitempty"`
 }
 
 // RuntimeInfo contains a set of information related to the Camel application runtime.

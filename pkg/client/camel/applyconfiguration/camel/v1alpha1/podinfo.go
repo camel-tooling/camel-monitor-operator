@@ -54,10 +54,16 @@ type PodInfoApplyConfiguration struct {
 	JVMMemoryUsed *int64 `json:"jvmMemoryUsed,omitempty"`
 	// How much memory (in bytes) the process is allowed to consume
 	JVMMemoryMax *int64 `json:"jvmMemoryMax,omitempty"`
+	// How many file descriptors the process is using
+	ProcessFilesOpen *int64 `json:"processFilesOpen,omitempty"`
+	// Maximum number of file descriptors the process is allowed to open
+	ProcessFilesMax *int64 `json:"processFilesMax,omitempty"`
 	// If true indicates that the memory usage is approximating dangerously to the cap
 	HasMemoryPressure *bool `json:"hasMemoryPressure,omitempty"`
 	// If true indicates that the CPU usage is approximating dangerously to the cap
 	HasCPUPressure *bool `json:"hasCPUPressure,omitempty"`
+	// If true indicates that the open file descriptor usage is approximating dangerously to the cap
+	HasFilePressure *bool `json:"hasFilePressure,omitempty"`
 }
 
 // PodInfoApplyConfiguration constructs a declarative configuration of the PodInfo type for use with
@@ -183,5 +189,29 @@ func (b *PodInfoApplyConfiguration) WithHasMemoryPressure(value bool) *PodInfoAp
 // If called multiple times, the HasCPUPressure field is set to the value of the last call.
 func (b *PodInfoApplyConfiguration) WithHasCPUPressure(value bool) *PodInfoApplyConfiguration {
 	b.HasCPUPressure = &value
+	return b
+}
+
+// WithProcessFilesOpen sets the ProcessFilesOpen field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the ProcessFilesOpen field is set to the value of the last call.
+func (b *PodInfoApplyConfiguration) WithProcessFilesOpen(value int64) *PodInfoApplyConfiguration {
+	b.ProcessFilesOpen = &value
+	return b
+}
+
+// WithProcessFilesMax sets the ProcessFilesMax field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the ProcessFilesMax field is set to the value of the last call.
+func (b *PodInfoApplyConfiguration) WithProcessFilesMax(value int64) *PodInfoApplyConfiguration {
+	b.ProcessFilesMax = &value
+	return b
+}
+
+// WithHasFilePressure sets the HasFilePressure field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the HasFilePressure field is set to the value of the last call.
+func (b *PodInfoApplyConfiguration) WithHasFilePressure(value bool) *PodInfoApplyConfiguration {
+	b.HasFilePressure = &value
 	return b
 }
