@@ -37,6 +37,8 @@ const (
 	ConditionTypeMemoryPressure = "MemoryPressure"
 	// ConditionTypeCPUPressure reports whether any Pod has CPU pressure.
 	ConditionTypeCPUPressure = "CPUPressure"
+	// ConditionTypeFilePressure reports whether any Pod has file descriptor pressure.
+	ConditionTypeFilePressure = "FilePressure"
 	// ConditionTypePressure is calculated by the operator: it is True when any of the conditions listed in
 	// PressureConditionTypes is True, False otherwise.
 	ConditionTypePressure = "Pressure"
@@ -83,6 +85,7 @@ func PressureConditionTypes() []string {
 	return []string{
 		ConditionTypeMemoryPressure,
 		ConditionTypeCPUPressure,
+		ConditionTypeFilePressure,
 	}
 }
 

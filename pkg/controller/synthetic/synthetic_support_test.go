@@ -1049,3 +1049,46 @@ func TestHealthAlternativePort(t *testing.T) {
 		appObservabilityConf{HealthPorts: []string{"1234", portStr}, HealthEndpoints: []string{"q/live"}})
 	require.NoError(t, err)
 }
+
+func TestFilePressure(t *testing.T) {
+	// Missing metrics (e.g. Camel Main before 4.24.0): fields stay nil, no pressure
+	podInfo := &v1alpha1.PodInfo{}
+	setFilePressure(nil, podInfo, appObservabilityConf{})
+	assert.Nil(t, podInfo.ProcessFilesOpen)
+	assert.Nil(t, podInfo.ProcessFilesMax)
+	assert.False(t, podInfo.HasFilePressure)
+
+	// Below 90% threshold
+	metricsOK, err := parseMetrics(strings.NewReader(`
+# HELP process_files_max_files The maximum file descriptor count
+# TYPE process_files_max_files gauge
+process_files_max_files 1000.0
+# HELP process_files_open_files The open file descriptor count
+# TYPE process_files_open_files gauge
+process_files_open_files 150.0
+`))
+	require.NoError(t, err)
+
+	podOK := &v1alpha1.PodInfo{}
+	setFilePressure(metricsOK, podOK, appObservabilityConf{})
+	assert.Equal(t, ptr.To(int64(150)), podOK.ProcessFilesOpen)
+	assert.Equal(t, ptr.To(int64(1000)), podOK.ProcessFilesMax)
+	assert.False(t, podOK.HasFilePressure)
+
+	// At or above 90% threshold
+	metricsPressure, err := parseMetrics(strings.NewReader(`
+# HELP process_files_max_files The maximum file descriptor count
+# TYPE process_files_max_files gauge
+process_files_max_files 1000.0
+# HELP process_files_open_files The open file descriptor count
+# TYPE process_files_open_files gauge
+process_files_open_files 920.0
+`))
+	require.NoError(t, err)
+
+	podPressure := &v1alpha1.PodInfo{}
+	setFilePressure(metricsPressure, podPressure, appObservabilityConf{})
+	assert.Equal(t, ptr.To(int64(920)), podPressure.ProcessFilesOpen)
+	assert.Equal(t, ptr.To(int64(1000)), podPressure.ProcessFilesMax)
+	assert.True(t, podPressure.HasFilePressure)
+}
