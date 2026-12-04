@@ -45,6 +45,9 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+// pressureThresholdPercentage is the usage percentage at or above which a Pod is considered under resource pressure.
+const pressureThresholdPercentage = 90
+
 // appObservabilityConf represents the configuration used to scrape the observability services available.
 // Important: even though we allow multiple ports and endpoints (to retry when configuration is not clear), it is
 // highly advisable, for performance reasons to stick to a single port and endpoint.
@@ -170,7 +173,7 @@ func setCPUPressure(podInfo *v1alpha1.PodInfo, cpuLimit *string) error {
 			}
 
 			cpuPerc := val / cpuMax * 100
-			if cpuPerc >= 90 {
+			if cpuPerc >= pressureThresholdPercentage {
 				podInfo.HasCPUPressure = true
 			}
 		}
@@ -394,7 +397,7 @@ func collectMetrics(ctx context.Context, httpClient http.Client, podInfo *v1alph
 		memoryPercentage := float64(*podInfo.JVMMemoryUsed) /
 			float64(*podInfo.JVMMemoryMax) * 100
 
-		if memoryPercentage >= 90 {
+		if memoryPercentage >= pressureThresholdPercentage {
 			podInfo.HasMemoryPressure = true
 		}
 	}
@@ -421,7 +424,7 @@ func setFilePressure(metrics map[string]*dto.MetricFamily, podInfo *v1alpha1.Pod
 
 	if podInfo.ProcessFilesOpen != nil && podInfo.ProcessFilesMax != nil && *podInfo.ProcessFilesMax > 0 {
 		filePercentage := float64(*podInfo.ProcessFilesOpen) / float64(*podInfo.ProcessFilesMax) * 100
-		if filePercentage >= 90 {
+		if filePercentage >= pressureThresholdPercentage {
 			podInfo.HasFilePressure = true
 		}
 	}
