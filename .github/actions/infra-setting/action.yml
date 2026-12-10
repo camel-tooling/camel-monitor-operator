@@ -35,7 +35,6 @@ runs:
     name: Start minikube
     uses: medyagh/setup-minikube@v0.0.21
     with:
-      addons: registry
       cpus: max
       memory: max
       container-runtime: docker
