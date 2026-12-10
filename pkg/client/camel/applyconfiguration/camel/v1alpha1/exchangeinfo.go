@@ -26,17 +26,18 @@ import (
 // ExchangeInfoApplyConfiguration represents a declarative configuration of the ExchangeInfo type for use
 // with apply.
 //
-// ExchangeInfo contains the endpoints that can be possibly used to scrape more information.
+// ExchangeInfo contains Camel message exchange counters and activity timestamps.
 type ExchangeInfoApplyConfiguration struct {
-	// The total number of exchanges
+	// Total is the cumulative number of Camel exchanges processed since startup.
 	Total *int `json:"total,omitempty"`
-	// The total number of exchanges succeeded
+	// Succeeded is the cumulative number of Camel exchanges that completed without error.
 	Succeeded *int `json:"succeed,omitempty"`
-	// The total number of exchanges failed
+	// Failed is the cumulative number of Camel exchanges that ended in failure.
 	Failed *int `json:"failed,omitempty"`
-	// The total number of exchanges pending (in Camel jargon, inflight exchanges)
+	// Pending is the number of currently inflight (uncompleted) Camel exchanges.
+	// Persistently high values may indicate stalled routes or slow endpoints.
 	Pending *int `json:"pending,omitempty"`
-	// the last message timestamp
+	// LastTimestamp is the timestamp of the most recently processed exchange; useful for detecting idle or stalled applications.
 	LastTimestamp *v1.Time `json:"lastTimestamp,omitempty"`
 }
 

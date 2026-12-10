@@ -26,43 +26,47 @@ import (
 // PodInfoApplyConfiguration represents a declarative configuration of the PodInfo type for use
 // with apply.
 //
-// PodInfo contains a set of information related to the Pod running the Camel application.
+// PodInfo contains per-Pod Kubernetes status, scraped observability endpoints, Camel runtime telemetry, and resource pressure indicators.
 type PodInfoApplyConfiguration struct {
-	// the Pod name
+	// Name is the Kubernetes Pod name.
 	Name *string `json:"name,omitempty"`
-	// the Pod ip
+	// InternalIP is the cluster-internal IP address of the Pod.
 	InternalIP *string `json:"internalIp,omitempty"`
-	// the Pod status
+	// Status is the Kubernetes Pod phase (e.g., "Pending", "Running", "Succeeded", "Failed", "Unknown").
 	Status *string `json:"status,omitempty"`
-	// the Pod updtime timestamp
+	// UptimeTimestamp is the timestamp when the Pod's Ready condition last transitioned (typically when the Pod became ready).
 	UptimeTimestamp *v1.Time `json:"uptimeTimestamp,omitempty"`
-	// the Pod readiness
+	// Ready indicates whether the Pod's Kubernetes Ready condition is True. Pods with Ready=false are not scraped for health or metrics.
 	Ready *bool `json:"ready,omitempty"`
-	// the Pod reason why it's not ready
+	// Reason contains the error message when health or metrics endpoint scraping failed for this Pod; empty when scraping succeeded.
 	Reason *string `json:"reason,omitempty"`
-	// Observability services information
+	// ObservabilityService records the HTTP endpoints and ports discovered and used to scrape health and metrics from this Pod.
 	ObservabilityService *ObservabilityServiceInfoApplyConfiguration `json:"observe,omitempty"`
-	// Some information about the Camel runtime
+	// Runtime contains Camel runtime metadata, health check status, and exchange counters scraped from this Pod.
 	Runtime *RuntimeInfoApplyConfiguration `json:"runtime,omitempty"`
-	// the Pod exposes the jolokia port
+	// JolokiaEnabled is true if the Pod exposes a Jolokia JMX port for deeper JVM/Camel route inspection.
 	JolokiaEnabled *bool `json:"jolokiaEnabled,omitempty"`
-	// How much CPU (in millicores) the process is consuming
+	// ProcessCPUUsed is the current process CPU usage in millicores (formatted as a string integer, e.g., "14"),
+	// derived from system_cpu_usage.
 	ProcessCPUUsed *string `json:"processCPUUsed,omitempty"`
-	// How much CPU (in millicores) the process is allowed to consume
+	// ProcessCPUMax is the container CPU limit in millicores (formatted as a string integer, e.g., "500") from the Pod spec;
+	// omitted if no CPU limit is set.
 	ProcessCPUMax *string `json:"processCPUMax,omitempty"`
-	// How much memory (in bytes) the process is consuming
+	// JVMMemoryUsed is the current JVM heap memory used in bytes (from jvm_memory_used where area="heap").
 	JVMMemoryUsed *int64 `json:"jvmMemoryUsed,omitempty"`
-	// How much memory (in bytes) the process is allowed to consume
+	// JVMMemoryMax is the maximum JVM heap memory in bytes (from jvm_memory_max where area="heap"), or -1 if unbounded.
 	JVMMemoryMax *int64 `json:"jvmMemoryMax,omitempty"`
-	// How many file descriptors the process is using
+	// ProcessFilesOpen is the current number of open file descriptors (from process_files_open);
+	// omitted if the runtime does not expose this metric.
 	ProcessFilesOpen *int64 `json:"processFilesOpen,omitempty"`
-	// Maximum number of file descriptors the process is allowed to open
+	// ProcessFilesMax is the maximum number of open file descriptors allowed (from process_files_max);
+	// omitted if the runtime does not expose this metric.
 	ProcessFilesMax *int64 `json:"processFilesMax,omitempty"`
-	// If true indicates that the memory usage is approximating dangerously to the cap
+	// HasMemoryPressure is true when JVM heap utilization (jvmMemoryUsed / jvmMemoryMax) is >= 90%.
 	HasMemoryPressure *bool `json:"hasMemoryPressure,omitempty"`
-	// If true indicates that the CPU usage is approximating dangerously to the cap
+	// HasCPUPressure is true when process CPU utilization (processCPUUsed / processCPUMax) is >= 90% (requires a container CPU limit).
 	HasCPUPressure *bool `json:"hasCPUPressure,omitempty"`
-	// If true indicates that the open file descriptor usage is approximating dangerously to the cap
+	// HasFilePressure is true when open file descriptor utilization (processFilesOpen / processFilesMax) is >= 90%.
 	HasFilePressure *bool `json:"hasFilePressure,omitempty"`
 }
 
@@ -176,22 +180,6 @@ func (b *PodInfoApplyConfiguration) WithJVMMemoryMax(value int64) *PodInfoApplyC
 	return b
 }
 
-// WithHasMemoryPressure sets the HasMemoryPressure field in the declarative configuration to the given value
-// and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the HasMemoryPressure field is set to the value of the last call.
-func (b *PodInfoApplyConfiguration) WithHasMemoryPressure(value bool) *PodInfoApplyConfiguration {
-	b.HasMemoryPressure = &value
-	return b
-}
-
-// WithHasCPUPressure sets the HasCPUPressure field in the declarative configuration to the given value
-// and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the HasCPUPressure field is set to the value of the last call.
-func (b *PodInfoApplyConfiguration) WithHasCPUPressure(value bool) *PodInfoApplyConfiguration {
-	b.HasCPUPressure = &value
-	return b
-}
-
 // WithProcessFilesOpen sets the ProcessFilesOpen field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the ProcessFilesOpen field is set to the value of the last call.
@@ -205,6 +193,22 @@ func (b *PodInfoApplyConfiguration) WithProcessFilesOpen(value int64) *PodInfoAp
 // If called multiple times, the ProcessFilesMax field is set to the value of the last call.
 func (b *PodInfoApplyConfiguration) WithProcessFilesMax(value int64) *PodInfoApplyConfiguration {
 	b.ProcessFilesMax = &value
+	return b
+}
+
+// WithHasMemoryPressure sets the HasMemoryPressure field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the HasMemoryPressure field is set to the value of the last call.
+func (b *PodInfoApplyConfiguration) WithHasMemoryPressure(value bool) *PodInfoApplyConfiguration {
+	b.HasMemoryPressure = &value
+	return b
+}
+
+// WithHasCPUPressure sets the HasCPUPressure field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the HasCPUPressure field is set to the value of the last call.
+func (b *PodInfoApplyConfiguration) WithHasCPUPressure(value bool) *PodInfoApplyConfiguration {
+	b.HasCPUPressure = &value
 	return b
 }
 

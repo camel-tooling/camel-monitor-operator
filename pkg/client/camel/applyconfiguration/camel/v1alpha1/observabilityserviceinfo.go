@@ -22,15 +22,17 @@ package v1alpha1
 // ObservabilityServiceInfoApplyConfiguration represents a declarative configuration of the ObservabilityServiceInfo type for use
 // with apply.
 //
-// ObservabilityServiceInfo contains the endpoints that can be possibly used to scrape more information.
+// ObservabilityServiceInfo records the HTTP endpoints and ports used to scrape health and metrics from a Pod.
 type ObservabilityServiceInfoApplyConfiguration struct {
-	// the health endpoint
+	// HealthEndpoint is the HTTP path on the Pod that served the health check
+	// (e.g., "/q/health", "/actuator/health", "/observe/health").
 	HealthEndpoint *string `json:"healthEndpoint,omitempty"`
-	// the health port
+	// HealthPort is the TCP port on the Pod used to scrape the health endpoint.
 	HealthPort *string `json:"healthPort,omitempty"`
-	// the metrics endpoint
+	// MetricsEndpoint is the HTTP path on the Pod that served Prometheus metrics
+	// (e.g., "/q/metrics", "/actuator/prometheus", "/observe/metrics").
 	MetricsEndpoint *string `json:"metricsEndpoint,omitempty"`
-	// the metrics port
+	// MetricsPort is the TCP port on the Pod used to scrape the metrics endpoint.
 	MetricsPort *string `json:"metricsPort,omitempty"`
 }
 
