@@ -29,19 +29,21 @@ import (
 // SLIExchangeSuccessRateApplyConfiguration represents a declarative configuration of the SLIExchangeSuccessRate type for use
 // with apply.
 //
-// SLIExchangeSuccessRate contains the information related to the SLI.
+// SLIExchangeSuccessRate contains the Service Level Indicator (SLI) metrics for Camel exchange success rate over the latest polling interval.
 type SLIExchangeSuccessRateApplyConfiguration struct {
-	// the success percentage
+	// SuccessPercentage is the percentage of exchanges that succeeded during the sampling interval,
+	// formatted to two decimal places (e.g., "99.50"). Empty if no exchanges occurred in the interval.
 	SuccessPercentage *string `json:"successPercentage,omitempty"`
-	// the interval time considered
+	// SamplingIntervalDuration is the polling interval duration over which the exchange delta was measured.
 	SamplingIntervalDuration *time.Duration `json:"samplingInterval,omitempty"`
-	// the total exchanges in the interval time considered
+	// SamplingIntervalTotal is the number of exchanges processed during the sampling interval.
 	SamplingIntervalTotal *int `json:"samplingIntervalTotal,omitempty"`
-	// the failed exchanges in the interval time considered
+	// SamplingIntervalFailed is the number of exchanges that failed during the sampling interval.
 	SamplingIntervalFailed *int `json:"samplingIntervalFailed,omitempty"`
-	// the last message timestamp
+	// LastTimestamp is the timestamp of the most recent exchange observed at the end of the sampling interval.
 	LastTimestamp *v1.Time `json:"lastTimestamp,omitempty"`
-	// a human readable status information
+	// Status is the evaluated SLI outcome ("Success", "Warning", or "Error") based on configured failure-rate thresholds;
+	// empty when no exchanges occurred and failure rate is 0.
 	Status *camelv1alpha1.SLIExchangeStatus `json:"status,omitempty"`
 }
 

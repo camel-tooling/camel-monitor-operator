@@ -81,7 +81,11 @@ spec:
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: CamelMonitor is the Schema for the Camel Applications API.
+        description: |-
+          CamelMonitor is the Schema for the Camel Applications API.
+          It represents a monitored Apache Camel application (backed by a Kubernetes Deployment or CronJob)
+          and exposes health, runtime, exchange throughput, SLI, and resource pressure telemetry in its status
+          so operators and diagnostic agents can assess application health without querying Pods directly.
         properties:
           apiVersion:
             description: |-
@@ -101,13 +105,27 @@ spec:
           metadata:
             type: object
           spec:
-            description: the desired App specification
+            description: |-
+              Spec defines the desired CamelMonitor configuration (currently empty as monitoring is driven by
+              the backing workload and annotations).
             type: object
           status:
-            description: the status of the App
+            description: |-
+              Status holds the observed diagnostic state of the monitored Camel application,
+              updated on each polling cycle.
             properties:
               conditions:
-                description: The conditions catching more detailed information
+                description: |-
+                  Conditions provide structured diagnostic signals for the application:
+                  - "Healthy": True when all Pods report runtime health "UP"; False if any Pod is not ready or failed health checks;
+                  Unknown if no active Pod exists.
+                  - "MetricsAvailable": True when all ready Pods expose scrapeable metrics; False if scraping failed or a Pod is not ready;
+                  Unknown if no active Pod exists.
+                  - "Pressure": True when any of MemoryPressure, CPUPressure, or FilePressure is True (>=90% resource utilization on at least one Pod).
+                  - "MemoryPressure", "CPUPressure", "FilePressure": Per-resource pressure conditions (>=90% of JVM heap, CPU limit, or open file descriptors).
+                  - "UpgradeAvailable": True when a newer runtime BOM version is available (when version checking is enabled).
+                  - "CronJobExecution": Scheduling and last/next execution status for CronJob-backed applications.
+                  - "PrometheusPodMonitor", "GrafanaDashboard": Reconciliation outcome for optional Prometheus PodMonitor and Grafana dashboard resources.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -164,200 +182,274 @@ spec:
                   type: object
                 type: array
               image:
-                description: the image used to run the application
+                description: Image is the container image used by the backing Camel
+                  application workload.
                 type: string
               lastMonitoredTime:
                 description: |-
-                  The last time the application was monitored. It is used to schedule the next monitoring cycle,
-                  also after an operator restart.
+                  LastMonitoredTime is the timestamp of the last completed monitoring cycle.
+                  It is used to schedule the next polling cycle (including after an operator restart) and indicates how fresh the status data is.
                 format: date-time
                 type: string
               phase:
-                description: the actual phase
+                description: |-
+                  Phase is the high-level lifecycle phase of the backing workload:
+                  "Running" when all desired replicas are available (Deployment) or a Job is active (CronJob);
+                  "Error" when fewer than the desired replicas are available;
+                  "Paused" when scaled to 0 replicas (Deployment) or waiting for the next scheduled execution (CronJob).
                 type: string
               pods:
-                description: Some information about the pods backing the application
+                description: |-
+                  Pods lists per-Pod health, runtime, exchange, and resource pressure telemetry for each Pod backing the application.
+                  Inspect individual Pod entries (especially Ready, Reason, Runtime.Status, and Has*Pressure)
+                  to pinpoint which Pod is unhealthy or failing scrapes.
                 items:
-                  description: PodInfo contains a set of information related to the
-                    Pod running the Camel application.
+                  description: PodInfo contains per-Pod Kubernetes status, scraped
+                    observability endpoints, Camel runtime telemetry, and resource
+                    pressure indicators.
                   properties:
                     hasCPUPressure:
-                      description: If true indicates that the CPU usage is approximating
-                        dangerously to the cap
+                      description: HasCPUPressure is true when process CPU utilization
+                        (processCPUUsed / processCPUMax) is >= 90% (requires a container
+                        CPU limit).
                       type: boolean
                     hasFilePressure:
-                      description: If true indicates that the open file descriptor
-                        usage is approximating dangerously to the cap
+                      description: HasFilePressure is true when open file descriptor
+                        utilization (processFilesOpen / processFilesMax) is >= 90%.
                       type: boolean
                     hasMemoryPressure:
-                      description: If true indicates that the memory usage is approximating
-                        dangerously to the cap
+                      description: HasMemoryPressure is true when JVM heap utilization
+                        (jvmMemoryUsed / jvmMemoryMax) is >= 90%.
                       type: boolean
                     internalIp:
-                      description: the Pod ip
+                      description: InternalIP is the cluster-internal IP address of
+                        the Pod.
                       type: string
                     jolokiaEnabled:
-                      description: the Pod exposes the jolokia port
+                      description: JolokiaEnabled is true if the Pod exposes a Jolokia
+                        JMX port for deeper JVM/Camel route inspection.
                       type: boolean
                     jvmMemoryMax:
-                      description: How much memory (in bytes) the process is allowed
-                        to consume
+                      description: JVMMemoryMax is the maximum JVM heap memory in
+                        bytes (from jvm_memory_max where area="heap"), or -1 if unbounded.
                       format: int64
                       type: integer
                     jvmMemoryUsed:
-                      description: How much memory (in bytes) the process is consuming
+                      description: JVMMemoryUsed is the current JVM heap memory used
+                        in bytes (from jvm_memory_used where area="heap").
                       format: int64
                       type: integer
                     name:
-                      description: the Pod name
+                      description: Name is the Kubernetes Pod name.
                       type: string
                     observe:
-                      description: Observability services information
+                      description: ObservabilityService records the HTTP endpoints
+                        and ports discovered and used to scrape health and metrics
+                        from this Pod.
                       properties:
                         healthEndpoint:
-                          description: the health endpoint
+                          description: |-
+                            HealthEndpoint is the HTTP path on the Pod that served the health check
+                            (e.g., "/q/health", "/actuator/health", "/observe/health").
                           type: string
                         healthPort:
-                          description: the health port
+                          description: HealthPort is the TCP port on the Pod used
+                            to scrape the health endpoint.
                           type: string
                         metricsEndpoint:
-                          description: the metrics endpoint
+                          description: |-
+                            MetricsEndpoint is the HTTP path on the Pod that served Prometheus metrics
+                            (e.g., "/q/metrics", "/actuator/prometheus", "/observe/metrics").
                           type: string
                         metricsPort:
-                          description: the metrics port
+                          description: MetricsPort is the TCP port on the Pod used
+                            to scrape the metrics endpoint.
                           type: string
                       type: object
                     processCPUMax:
-                      description: How much CPU (in millicores) the process is allowed
-                        to consume
+                      description: |-
+                        ProcessCPUMax is the container CPU limit in millicores (formatted as a string integer, e.g., "500") from the Pod spec;
+                        omitted if no CPU limit is set.
                       type: string
                     processCPUUsed:
-                      description: How much CPU (in millicores) the process is consuming
+                      description: |-
+                        ProcessCPUUsed is the current process CPU usage in millicores (formatted as a string integer, e.g., "14"),
+                        derived from system_cpu_usage.
                       type: string
                     processFilesMax:
-                      description: Maximum number of file descriptors the process
-                        is allowed to open
+                      description: |-
+                        ProcessFilesMax is the maximum number of open file descriptors allowed (from process_files_max);
+                        omitted if the runtime does not expose this metric.
                       format: int64
                       type: integer
                     processFilesOpen:
-                      description: How many file descriptors the process is using
+                      description: |-
+                        ProcessFilesOpen is the current number of open file descriptors (from process_files_open);
+                        omitted if the runtime does not expose this metric.
                       format: int64
                       type: integer
                     ready:
-                      description: the Pod readiness
+                      description: Ready indicates whether the Pod's Kubernetes Ready
+                        condition is True. Pods with Ready=false are not scraped for
+                        health or metrics.
                       type: boolean
                     reason:
-                      description: the Pod reason why it's not ready
+                      description: Reason contains the error message when health or
+                        metrics endpoint scraping failed for this Pod; empty when
+                        scraping succeeded.
                       type: string
                     runtime:
-                      description: Some information about the Camel runtime
+                      description: Runtime contains Camel runtime metadata, health
+                        check status, and exchange counters scraped from this Pod.
                       properties:
                         camelVersion:
-                          description: the Camel core version
+                          description: CamelVersion is the Apache Camel core version
+                            running in the application.
                           type: string
                         exchange:
-                          description: Information about the exchange
+                          description: Exchange holds Camel message exchange counters
+                            (per-Pod or summed across all Pods in RuntimeSummary).
                           properties:
                             failed:
-                              description: The total number of exchanges failed
+                              description: Failed is the cumulative number of Camel
+                                exchanges that ended in failure.
                               type: integer
                             lastTimestamp:
-                              description: the last message timestamp
+                              description: LastTimestamp is the timestamp of the most
+                                recently processed exchange; useful for detecting
+                                idle or stalled applications.
                               format: date-time
                               type: string
                             pending:
-                              description: The total number of exchanges pending (in
-                                Camel jargon, inflight exchanges)
+                              description: |-
+                                Pending is the number of currently inflight (uncompleted) Camel exchanges.
+                                Persistently high values may indicate stalled routes or slow endpoints.
                               type: integer
                             succeed:
-                              description: The total number of exchanges succeeded
+                              description: Succeeded is the cumulative number of Camel
+                                exchanges that completed without error.
                               type: integer
                             total:
-                              description: The total number of exchanges
+                              description: Total is the cumulative number of Camel
+                                exchanges processed since startup.
                               type: integer
                           type: object
                         runtimeProvider:
-                          description: the runtime provider
+                          description: RuntimeProvider identifies the Camel runtime
+                            flavor ("Quarkus", "Spring-Boot", or "Main").
                           type: string
                         runtimeVersion:
-                          description: the runtime version
+                          description: RuntimeVersion is the version of the runtime
+                            platform (e.g., Quarkus platform version for Quarkus,
+                            Camel version for Main/Spring-Boot).
                           type: string
                         status:
-                          description: the status as reported by health endpoint
+                          description: |-
+                            Status is the application health status reported by the Pod's health endpoint (e.g., "UP", "DOWN").
+                            Populated per-Pod, omitted on RuntimeSummary.
                           type: string
                       type: object
                     status:
-                      description: the Pod status
+                      description: Status is the Kubernetes Pod phase (e.g., "Pending",
+                        "Running", "Succeeded", "Failed", "Unknown").
                       type: string
                     uptimeTimestamp:
-                      description: the Pod updtime timestamp
+                      description: UptimeTimestamp is the timestamp when the Pod's
+                        Ready condition last transitioned (typically when the Pod
+                        became ready).
                       format: date-time
                       type: string
                   type: object
                 type: array
               replicas:
-                description: The number of replicas (pods running)
+                description: Replicas is the number of desired replicas (for Deployments)
+                  or currently active Jobs (for CronJobs).
                 format: int32
                 type: integer
               runtimeSummary:
-                description: Summary of the various pods
+                description: |-
+                  RuntimeSummary aggregates runtime metadata (provider and versions) and sums exchange counters across all monitored Pods.
+                  When the application is scaled to 0 (Phase="Paused"), the last known RuntimeSummary is preserved.
                 properties:
                   camelVersion:
-                    description: the Camel core version
+                    description: CamelVersion is the Apache Camel core version running
+                      in the application.
                     type: string
                   exchange:
-                    description: Information about the exchange
+                    description: Exchange holds Camel message exchange counters (per-Pod
+                      or summed across all Pods in RuntimeSummary).
                     properties:
                       failed:
-                        description: The total number of exchanges failed
+                        description: Failed is the cumulative number of Camel exchanges
+                          that ended in failure.
                         type: integer
                       lastTimestamp:
-                        description: the last message timestamp
+                        description: LastTimestamp is the timestamp of the most recently
+                          processed exchange; useful for detecting idle or stalled
+                          applications.
                         format: date-time
                         type: string
                       pending:
-                        description: The total number of exchanges pending (in Camel
-                          jargon, inflight exchanges)
+                        description: |-
+                          Pending is the number of currently inflight (uncompleted) Camel exchanges.
+                          Persistently high values may indicate stalled routes or slow endpoints.
                         type: integer
                       succeed:
-                        description: The total number of exchanges succeeded
+                        description: Succeeded is the cumulative number of Camel exchanges
+                          that completed without error.
                         type: integer
                       total:
-                        description: The total number of exchanges
+                        description: Total is the cumulative number of Camel exchanges
+                          processed since startup.
                         type: integer
                     type: object
                   runtimeProvider:
-                    description: the runtime provider
+                    description: RuntimeProvider identifies the Camel runtime flavor
+                      ("Quarkus", "Spring-Boot", or "Main").
                     type: string
                   runtimeVersion:
-                    description: the runtime version
+                    description: RuntimeVersion is the version of the runtime platform
+                      (e.g., Quarkus platform version for Quarkus, Camel version for
+                      Main/Spring-Boot).
                     type: string
                   status:
-                    description: the status as reported by health endpoint
+                    description: |-
+                      Status is the application health status reported by the Pod's health endpoint (e.g., "UP", "DOWN").
+                      Populated per-Pod, omitted on RuntimeSummary.
                     type: string
                 type: object
               sliExchangeSuccessRate:
-                description: The percentage of success rate
+                description: |-
+                  SuccessRate reports the Service Level Indicator (SLI) for Camel exchange success rate computed over the latest polling interval.
+                  Check Status ("Success", "Warning", "Error") and SamplingIntervalFailed to detect recent message processing regressions.
                 properties:
                   lastTimestamp:
-                    description: the last message timestamp
+                    description: LastTimestamp is the timestamp of the most recent
+                      exchange observed at the end of the sampling interval.
                     format: date-time
                     type: string
                   samplingInterval:
-                    description: the interval time considered
+                    description: SamplingIntervalDuration is the polling interval
+                      duration over which the exchange delta was measured.
                     format: int64
                     type: integer
                   samplingIntervalFailed:
-                    description: the failed exchanges in the interval time considered
+                    description: SamplingIntervalFailed is the number of exchanges
+                      that failed during the sampling interval.
                     type: integer
                   samplingIntervalTotal:
-                    description: the total exchanges in the interval time considered
+                    description: SamplingIntervalTotal is the number of exchanges
+                      processed during the sampling interval.
                     type: integer
                   status:
-                    description: a human readable status information
+                    description: |-
+                      Status is the evaluated SLI outcome ("Success", "Warning", or "Error") based on configured failure-rate thresholds;
+                      empty when no exchanges occurred and failure rate is 0.
                     type: string
                   successPercentage:
-                    description: the success percentage
+                    description: |-
+                      SuccessPercentage is the percentage of exchanges that succeeded during the sampling interval,
+                      formatted to two decimal places (e.g., "99.50"). Empty if no exchanges occurred in the interval.
                     type: string
                 type: object
             type: object

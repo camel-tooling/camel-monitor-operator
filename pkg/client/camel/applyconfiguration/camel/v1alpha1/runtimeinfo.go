@@ -22,17 +22,18 @@ package v1alpha1
 // RuntimeInfoApplyConfiguration represents a declarative configuration of the RuntimeInfo type for use
 // with apply.
 //
-// RuntimeInfo contains a set of information related to the Camel application runtime.
+// RuntimeInfo contains Camel application runtime metadata, health status, and exchange counters.
 type RuntimeInfoApplyConfiguration struct {
-	// the status as reported by health endpoint
+	// Status is the application health status reported by the Pod's health endpoint (e.g., "UP", "DOWN").
+	// Populated per-Pod, omitted on RuntimeSummary.
 	Status *string `json:"status,omitempty"`
-	// the runtime provider
+	// RuntimeProvider identifies the Camel runtime flavor ("Quarkus", "Spring-Boot", or "Main").
 	RuntimeProvider *string `json:"runtimeProvider,omitempty"`
-	// the runtime version
+	// RuntimeVersion is the version of the runtime platform (e.g., Quarkus platform version for Quarkus, Camel version for Main/Spring-Boot).
 	RuntimeVersion *string `json:"runtimeVersion,omitempty"`
-	// the Camel core version
+	// CamelVersion is the Apache Camel core version running in the application.
 	CamelVersion *string `json:"camelVersion,omitempty"`
-	// Information about the exchange
+	// Exchange holds Camel message exchange counters (per-Pod or summed across all Pods in RuntimeSummary).
 	Exchange *ExchangeInfoApplyConfiguration `json:"exchange,omitempty"`
 }
 

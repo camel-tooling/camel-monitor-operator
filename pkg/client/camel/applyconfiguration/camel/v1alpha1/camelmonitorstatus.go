@@ -28,24 +28,43 @@ import (
 // CamelMonitorStatusApplyConfiguration represents a declarative configuration of the CamelMonitorStatus type for use
 // with apply.
 //
-// CamelMonitorStatus defines the observed state of an App.
+// CamelMonitorStatus defines the observed diagnostic state of a monitored Camel application.
+// For quick triage: inspect Phase for replica availability,
+// Conditions for aggregated health/metrics/pressure/upgrade signals,
+// SliExchangeSuccessRate for recent message failure rates, RuntimeSummary for cumulative exchange totals, and Pods for per-Pod root causes.
 type CamelMonitorStatusApplyConfiguration struct {
-	// the actual phase
+	// Phase is the high-level lifecycle phase of the backing workload:
+	// "Running" when all desired replicas are available (Deployment) or a Job is active (CronJob);
+	// "Error" when fewer than the desired replicas are available;
+	// "Paused" when scaled to 0 replicas (Deployment) or waiting for the next scheduled execution (CronJob).
 	Phase *camelv1alpha1.CamelMonitorPhase `json:"phase,omitempty"`
-	// the image used to run the application
+	// Image is the container image used by the backing Camel application workload.
 	Image *string `json:"image,omitempty"`
-	// Some information about the pods backing the application
+	// Pods lists per-Pod health, runtime, exchange, and resource pressure telemetry for each Pod backing the application.
+	// Inspect individual Pod entries (especially Ready, Reason, Runtime.Status, and Has*Pressure)
+	// to pinpoint which Pod is unhealthy or failing scrapes.
 	Pods []PodInfoApplyConfiguration `json:"pods,omitempty"`
-	// The number of replicas (pods running)
+	// Replicas is the number of desired replicas (for Deployments) or currently active Jobs (for CronJobs).
 	Replicas *int32 `json:"replicas,omitempty"`
-	// Summary of the various pods
+	// RuntimeSummary aggregates runtime metadata (provider and versions) and sums exchange counters across all monitored Pods.
+	// When the application is scaled to 0 (Phase="Paused"), the last known RuntimeSummary is preserved.
 	RuntimeSummary *RuntimeInfoApplyConfiguration `json:"runtimeSummary,omitempty"`
-	// The percentage of success rate
+	// SuccessRate reports the Service Level Indicator (SLI) for Camel exchange success rate computed over the latest polling interval.
+	// Check Status ("Success", "Warning", "Error") and SamplingIntervalFailed to detect recent message processing regressions.
 	SuccessRate *SLIExchangeSuccessRateApplyConfiguration `json:"sliExchangeSuccessRate,omitempty"`
-	// The conditions catching more detailed information
+	// Conditions provide structured diagnostic signals for the application:
+	// - "Healthy": True when all Pods report runtime health "UP"; False if any Pod is not ready or failed health checks;
+	// Unknown if no active Pod exists.
+	// - "MetricsAvailable": True when all ready Pods expose scrapeable metrics; False if scraping failed or a Pod is not ready;
+	// Unknown if no active Pod exists.
+	// - "Pressure": True when any of MemoryPressure, CPUPressure, or FilePressure is True (>=90% resource utilization on at least one Pod).
+	// - "MemoryPressure", "CPUPressure", "FilePressure": Per-resource pressure conditions (>=90% of JVM heap, CPU limit, or open file descriptors).
+	// - "UpgradeAvailable": True when a newer runtime BOM version is available (when version checking is enabled).
+	// - "CronJobExecution": Scheduling and last/next execution status for CronJob-backed applications.
+	// - "PrometheusPodMonitor", "GrafanaDashboard": Reconciliation outcome for optional Prometheus PodMonitor and Grafana dashboard resources.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
-	// The last time the application was monitored. It is used to schedule the next monitoring cycle,
-	// also after an operator restart.
+	// LastMonitoredTime is the timestamp of the last completed monitoring cycle.
+	// It is used to schedule the next polling cycle (including after an operator restart) and indicates how fresh the status data is.
 	LastMonitoredTime *metav1.Time `json:"lastMonitoredTime,omitempty"`
 }
 

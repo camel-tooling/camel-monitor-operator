@@ -30,12 +30,17 @@ import (
 // with apply.
 //
 // CamelMonitor is the Schema for the Camel Applications API.
+// It represents a monitored Apache Camel application (backed by a Kubernetes Deployment or CronJob)
+// and exposes health, runtime, exchange throughput, SLI, and resource pressure telemetry in its status
+// so operators and diagnostic agents can assess application health without querying Pods directly.
 type CamelMonitorApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`
-	// the desired App specification
+	// Spec defines the desired CamelMonitor configuration (currently empty as monitoring is driven by
+	// the backing workload and annotations).
 	Spec *camelv1alpha1.CamelMonitorSpec `json:"spec,omitempty"`
-	// the status of the App
+	// Status holds the observed diagnostic state of the monitored Camel application,
+	// updated on each polling cycle.
 	Status *CamelMonitorStatusApplyConfiguration `json:"status,omitempty"`
 }
 

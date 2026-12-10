@@ -51,44 +51,68 @@ const (
 // +kubebuilder:storageversion
 
 // CamelMonitor is the Schema for the Camel Applications API.
+// It represents a monitored Apache Camel application (backed by a Kubernetes Deployment or CronJob)
+// and exposes health, runtime, exchange throughput, SLI, and resource pressure telemetry in its status
+// so operators and diagnostic agents can assess application health without querying Pods directly.
 type CamelMonitor struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	// the desired App specification
+	// Spec defines the desired CamelMonitor configuration (currently empty as monitoring is driven by
+	// the backing workload and annotations).
 	Spec CamelMonitorSpec `json:"spec,omitempty"`
-	// the status of the App
+	// Status holds the observed diagnostic state of the monitored Camel application,
+	// updated on each polling cycle.
 	Status CamelMonitorStatus `json:"status,omitempty"`
 }
 
-// CamelMonitorSpec specifies the configuration of an App.
+// CamelMonitorSpec specifies the configuration of a CamelMonitor resource.
 type CamelMonitorSpec struct {
 }
 
-// CamelMonitorStatus defines the observed state of an App.
+// CamelMonitorStatus defines the observed diagnostic state of a monitored Camel application.
+// For quick triage: inspect Phase for replica availability,
+// Conditions for aggregated health/metrics/pressure/upgrade signals,
+// SliExchangeSuccessRate for recent message failure rates, RuntimeSummary for cumulative exchange totals, and Pods for per-Pod root causes.
 type CamelMonitorStatus struct {
-	// the actual phase
+	// Phase is the high-level lifecycle phase of the backing workload:
+	// "Running" when all desired replicas are available (Deployment) or a Job is active (CronJob);
+	// "Error" when fewer than the desired replicas are available;
+	// "Paused" when scaled to 0 replicas (Deployment) or waiting for the next scheduled execution (CronJob).
 	Phase CamelMonitorPhase `json:"phase,omitempty"`
-	// the image used to run the application
+	// Image is the container image used by the backing Camel application workload.
 	Image string `json:"image,omitempty"`
-	// Some information about the pods backing the application
+	// Pods lists per-Pod health, runtime, exchange, and resource pressure telemetry for each Pod backing the application.
+	// Inspect individual Pod entries (especially Ready, Reason, Runtime.Status, and Has*Pressure)
+	// to pinpoint which Pod is unhealthy or failing scrapes.
 	Pods []PodInfo `json:"pods,omitempty"`
-	// The number of replicas (pods running)
+	// Replicas is the number of desired replicas (for Deployments) or currently active Jobs (for CronJobs).
 	Replicas *int32 `json:"replicas,omitempty"`
-	// Summary of the various pods
+	// RuntimeSummary aggregates runtime metadata (provider and versions) and sums exchange counters across all monitored Pods.
+	// When the application is scaled to 0 (Phase="Paused"), the last known RuntimeSummary is preserved.
 	RuntimeSummary *RuntimeInfo `json:"runtimeSummary,omitempty"`
-	// The percentage of success rate
+	// SuccessRate reports the Service Level Indicator (SLI) for Camel exchange success rate computed over the latest polling interval.
+	// Check Status ("Success", "Warning", "Error") and SamplingIntervalFailed to detect recent message processing regressions.
 	SuccessRate *SLIExchangeSuccessRate `json:"sliExchangeSuccessRate,omitempty"`
-	// The conditions catching more detailed information
+	// Conditions provide structured diagnostic signals for the application:
+	// - "Healthy": True when all Pods report runtime health "UP"; False if any Pod is not ready or failed health checks;
+	// Unknown if no active Pod exists.
+	// - "MetricsAvailable": True when all ready Pods expose scrapeable metrics; False if scraping failed or a Pod is not ready;
+	// Unknown if no active Pod exists.
+	// - "Pressure": True when any of MemoryPressure, CPUPressure, or FilePressure is True (>=90% resource utilization on at least one Pod).
+	// - "MemoryPressure", "CPUPressure", "FilePressure": Per-resource pressure conditions (>=90% of JVM heap, CPU limit, or open file descriptors).
+	// - "UpgradeAvailable": True when a newer runtime BOM version is available (when version checking is enabled).
+	// - "CronJobExecution": Scheduling and last/next execution status for CronJob-backed applications.
+	// - "PrometheusPodMonitor", "GrafanaDashboard": Reconciliation outcome for optional Prometheus PodMonitor and Grafana dashboard resources.
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
-	// The last time the application was monitored. It is used to schedule the next monitoring cycle,
-	// also after an operator restart.
+	// LastMonitoredTime is the timestamp of the last completed monitoring cycle.
+	// It is used to schedule the next polling cycle (including after an operator restart) and indicates how fresh the status data is.
 	LastMonitoredTime *metav1.Time `json:"lastMonitoredTime,omitempty"`
 }
 
 // +kubebuilder:object:root=true
 
-// CamelMonitorList contains a list of Apps.
+// CamelMonitorList contains a list of CamelMonitor resources.
 type CamelMonitorList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
@@ -96,122 +120,138 @@ type CamelMonitorList struct {
 	Items []CamelMonitor `json:"items"`
 }
 
-// CamelMonitorPhase --.
+// CamelMonitorPhase represents the high-level lifecycle phase of the monitored Camel application.
 type CamelMonitorPhase string
 
 const (
-	// CamelMonitorPhaseRunning --.
+	// CamelMonitorPhaseRunning indicates all desired replicas are available (Deployment) or a Job is actively running (CronJob).
 	CamelMonitorPhaseRunning CamelMonitorPhase = "Running"
-	// CamelMonitorPhaseError --.
+	// CamelMonitorPhaseError indicates the Deployment is degraded because fewer than the desired replicas are available.
 	CamelMonitorPhaseError CamelMonitorPhase = "Error"
-	// CamelMonitorPhasePaused likely scaled to 0.
+	// CamelMonitorPhasePaused indicates the Deployment is scaled to 0 replicas or the CronJob has no active Job currently running.
 	CamelMonitorPhasePaused CamelMonitorPhase = "Paused"
 )
 
-// PodInfo contains a set of information related to the Pod running the Camel application.
+// PodInfo contains per-Pod Kubernetes status, scraped observability endpoints, Camel runtime telemetry, and resource pressure indicators.
 type PodInfo struct {
-	// the Pod name
+	// Name is the Kubernetes Pod name.
 	Name string `json:"name,omitempty"`
-	// the Pod ip
+	// InternalIP is the cluster-internal IP address of the Pod.
 	InternalIP string `json:"internalIp,omitempty"`
-	// the Pod status
+	// Status is the Kubernetes Pod phase (e.g., "Pending", "Running", "Succeeded", "Failed", "Unknown").
 	Status string `json:"status,omitempty"`
-	// the Pod updtime timestamp
+	// UptimeTimestamp is the timestamp when the Pod's Ready condition last transitioned (typically when the Pod became ready).
 	UptimeTimestamp *metav1.Time `json:"uptimeTimestamp,omitempty"`
-	// the Pod readiness
+	// Ready indicates whether the Pod's Kubernetes Ready condition is True. Pods with Ready=false are not scraped for health or metrics.
 	Ready bool `json:"ready,omitempty"`
-	// the Pod reason why it's not ready
+	// Reason contains the error message when health or metrics endpoint scraping failed for this Pod; empty when scraping succeeded.
 	Reason string `json:"reason,omitempty"`
-	// Observability services information
+	// ObservabilityService records the HTTP endpoints and ports discovered and used to scrape health and metrics from this Pod.
 	ObservabilityService *ObservabilityServiceInfo `json:"observe,omitempty"`
-	// Some information about the Camel runtime
+	// Runtime contains Camel runtime metadata, health check status, and exchange counters scraped from this Pod.
 	Runtime *RuntimeInfo `json:"runtime,omitempty"`
-	// the Pod exposes the jolokia port
+	// JolokiaEnabled is true if the Pod exposes a Jolokia JMX port for deeper JVM/Camel route inspection.
 	JolokiaEnabled bool `json:"jolokiaEnabled,omitempty"`
-	// How much CPU (in millicores) the process is consuming
+	// ProcessCPUUsed is the current process CPU usage in millicores (formatted as a string integer, e.g., "14"),
+	// derived from system_cpu_usage.
 	ProcessCPUUsed *string `json:"processCPUUsed,omitempty"`
-	// How much CPU (in millicores) the process is allowed to consume
+	// ProcessCPUMax is the container CPU limit in millicores (formatted as a string integer, e.g., "500") from the Pod spec;
+	// omitted if no CPU limit is set.
 	ProcessCPUMax *string `json:"processCPUMax,omitempty"`
-	// How much memory (in bytes) the process is consuming
+	// JVMMemoryUsed is the current JVM heap memory used in bytes (from jvm_memory_used where area="heap").
 	JVMMemoryUsed *int64 `json:"jvmMemoryUsed,omitempty"`
-	// How much memory (in bytes) the process is allowed to consume
+	// JVMMemoryMax is the maximum JVM heap memory in bytes (from jvm_memory_max where area="heap"), or -1 if unbounded.
 	JVMMemoryMax *int64 `json:"jvmMemoryMax,omitempty"`
-	// How many file descriptors the process is using
+	// ProcessFilesOpen is the current number of open file descriptors (from process_files_open);
+	// omitted if the runtime does not expose this metric.
 	ProcessFilesOpen *int64 `json:"processFilesOpen,omitempty"`
-	// Maximum number of file descriptors the process is allowed to open
+	// ProcessFilesMax is the maximum number of open file descriptors allowed (from process_files_max);
+	// omitted if the runtime does not expose this metric.
 	ProcessFilesMax *int64 `json:"processFilesMax,omitempty"`
-	// If true indicates that the memory usage is approximating dangerously to the cap
+	// HasMemoryPressure is true when JVM heap utilization (jvmMemoryUsed / jvmMemoryMax) is >= 90%.
 	HasMemoryPressure bool `json:"hasMemoryPressure,omitempty"`
-	// If true indicates that the CPU usage is approximating dangerously to the cap
+	// HasCPUPressure is true when process CPU utilization (processCPUUsed / processCPUMax) is >= 90% (requires a container CPU limit).
 	HasCPUPressure bool `json:"hasCPUPressure,omitempty"`
-	// If true indicates that the open file descriptor usage is approximating dangerously to the cap
+	// HasFilePressure is true when open file descriptor utilization (processFilesOpen / processFilesMax) is >= 90%.
 	HasFilePressure bool `json:"hasFilePressure,omitempty"`
 }
 
-// RuntimeInfo contains a set of information related to the Camel application runtime.
+// RuntimeInfo contains Camel application runtime metadata, health status, and exchange counters.
 type RuntimeInfo struct {
-	// the status as reported by health endpoint
+	// Status is the application health status reported by the Pod's health endpoint (e.g., "UP", "DOWN").
+	// Populated per-Pod, omitted on RuntimeSummary.
 	Status string `json:"status,omitempty"`
-	// the runtime provider
+	// RuntimeProvider identifies the Camel runtime flavor ("Quarkus", "Spring-Boot", or "Main").
 	RuntimeProvider string `json:"runtimeProvider,omitempty"`
-	// the runtime version
+	// RuntimeVersion is the version of the runtime platform (e.g., Quarkus platform version for Quarkus, Camel version for Main/Spring-Boot).
 	RuntimeVersion string `json:"runtimeVersion,omitempty"`
-	// the Camel core version
+	// CamelVersion is the Apache Camel core version running in the application.
 	CamelVersion string `json:"camelVersion,omitempty"`
-	// Information about the exchange
+	// Exchange holds Camel message exchange counters (per-Pod or summed across all Pods in RuntimeSummary).
 	Exchange *ExchangeInfo `json:"exchange,omitempty"`
 }
 
-// ObservabilityServiceInfo contains the endpoints that can be possibly used to scrape more information.
+// ObservabilityServiceInfo records the HTTP endpoints and ports used to scrape health and metrics from a Pod.
 type ObservabilityServiceInfo struct {
-	// the health endpoint
+	// HealthEndpoint is the HTTP path on the Pod that served the health check
+	// (e.g., "/q/health", "/actuator/health", "/observe/health").
 	HealthEndpoint string `json:"healthEndpoint,omitempty"`
-	// the health port
+	// HealthPort is the TCP port on the Pod used to scrape the health endpoint.
 	HealthPort string `json:"healthPort,omitempty"`
-	// the metrics endpoint
+	// MetricsEndpoint is the HTTP path on the Pod that served Prometheus metrics
+	// (e.g., "/q/metrics", "/actuator/prometheus", "/observe/metrics").
 	MetricsEndpoint string `json:"metricsEndpoint,omitempty"`
-	// the metrics port
+	// MetricsPort is the TCP port on the Pod used to scrape the metrics endpoint.
 	MetricsPort string `json:"metricsPort,omitempty"`
 }
 
-// ExchangeInfo contains the endpoints that can be possibly used to scrape more information.
+// ExchangeInfo contains Camel message exchange counters and activity timestamps.
 type ExchangeInfo struct {
-	// The total number of exchanges
+	// Total is the cumulative number of Camel exchanges processed since startup.
 	Total int `json:"total,omitempty"`
-	// The total number of exchanges succeeded
+	// Succeeded is the cumulative number of Camel exchanges that completed without error.
 	Succeeded int `json:"succeed,omitempty"`
-	// The total number of exchanges failed
+	// Failed is the cumulative number of Camel exchanges that ended in failure.
 	Failed int `json:"failed,omitempty"`
-	// The total number of exchanges pending (in Camel jargon, inflight exchanges)
+	// Pending is the number of currently inflight (uncompleted) Camel exchanges.
+	// Persistently high values may indicate stalled routes or slow endpoints.
 	Pending int `json:"pending,omitempty"`
-	// the last message timestamp
+	// LastTimestamp is the timestamp of the most recently processed exchange; useful for detecting idle or stalled applications.
 	LastTimestamp *metav1.Time `json:"lastTimestamp,omitempty"`
 }
 
-// SLIExchangeStatus --.
+// SLIExchangeStatus represents the evaluated health of the exchange success rate SLI.
 type SLIExchangeStatus string
 
 const (
-	// SLIExchangeStatusError --.
+	// SLIExchangeStatusError indicates the failure rate in the sampling interval exceeded the error threshold
+	// (configured via the camel.apache.org/sli-exchange-error-percentage annotation, or the operator SLI_ERR_PERCENTAGE env var,
+	// defaulting to 10%).
 	SLIExchangeStatusError SLIExchangeStatus = "Error"
-	// SLIExchangeStatusWarning --.
+	// SLIExchangeStatusWarning indicates the failure rate in the sampling interval exceeded the warning threshold
+	// (configured via the camel.apache.org/sli-exchange-warning-percentage annotation, or the operator SLI_WARN_PERCENTAGE env var,
+	// defaulting to 5%)
+	// without exceeding the error threshold.
 	SLIExchangeStatusWarning SLIExchangeStatus = "Warning"
-	// SLIExchangeStatusSuccess --.
+	// SLIExchangeStatusSuccess indicates the failure rate in the sampling interval is within acceptable thresholds
+	// and at least one exchange was processed.
 	SLIExchangeStatusSuccess SLIExchangeStatus = "Success"
 )
 
-// SLIExchangeSuccessRate contains the information related to the SLI.
+// SLIExchangeSuccessRate contains the Service Level Indicator (SLI) metrics for Camel exchange success rate over the latest polling interval.
 type SLIExchangeSuccessRate struct {
-	// the success percentage
+	// SuccessPercentage is the percentage of exchanges that succeeded during the sampling interval,
+	// formatted to two decimal places (e.g., "99.50"). Empty if no exchanges occurred in the interval.
 	SuccessPercentage string `json:"successPercentage,omitempty"`
-	// the interval time considered
+	// SamplingIntervalDuration is the polling interval duration over which the exchange delta was measured.
 	SamplingIntervalDuration *time.Duration `json:"samplingInterval,omitempty"`
-	// the total exchanges in the interval time considered
+	// SamplingIntervalTotal is the number of exchanges processed during the sampling interval.
 	SamplingIntervalTotal int `json:"samplingIntervalTotal,omitempty"`
-	// the failed exchanges in the interval time considered
+	// SamplingIntervalFailed is the number of exchanges that failed during the sampling interval.
 	SamplingIntervalFailed int `json:"samplingIntervalFailed,omitempty"`
-	// the last message timestamp
+	// LastTimestamp is the timestamp of the most recent exchange observed at the end of the sampling interval.
 	LastTimestamp *metav1.Time `json:"lastTimestamp,omitempty"`
-	// a human readable status information
+	// Status is the evaluated SLI outcome ("Success", "Warning", or "Error") based on configured failure-rate thresholds;
+	// empty when no exchanges occurred and failure rate is 0.
 	Status SLIExchangeStatus `json:"status,omitempty"`
 }
