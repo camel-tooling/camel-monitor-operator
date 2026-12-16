@@ -37,8 +37,9 @@ import (
 )
 
 // NewMonitorAction returns an action that monitors the App.
-func NewMonitorAction(hasPrometheusCRDs, hasGrafanaCRDs bool) Action {
+func NewMonitorAction(c client.Client, hasPrometheusCRDs, hasGrafanaCRDs bool) Action {
 	return &monitorAction{
+		client:            c,
 		hasPrometheusCRDs: hasPrometheusCRDs,
 		hasGrafanaCRDs:    hasGrafanaCRDs,
 	}

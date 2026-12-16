@@ -51,8 +51,7 @@ func TestMonitorActionBakingDeploymentMissing(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	_, err = action.Handle(context.TODO(), app)
 
@@ -89,8 +88,7 @@ func TestMonitorActionDeploymentScaledTo0(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, deployment)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 
@@ -144,8 +142,7 @@ func TestMonitorActionDeploymentWithStatusScaledTo0(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, deployment)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 
@@ -208,8 +205,7 @@ func TestMonitorActionDeploymentNonActivePods(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, deployment, pod1, pod2, pod3)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 
@@ -282,8 +278,7 @@ func TestMonitorActionDeploymentPodsRunning(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, deployment, pod1)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 
@@ -349,8 +344,7 @@ func TestMonitorActionDeploymentNoMetrics(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, deployment, pod1)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 
@@ -420,8 +414,7 @@ func TestMonitorActionDeploymentNoMetricsScaledTo0(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, deployment, pod1)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 

@@ -27,11 +27,6 @@ type Client interface {
 	ctrl.Client
 }
 
-// Injectable identifies objects that can receive a Client.
-type Injectable interface {
-	InjectClient(client Client)
-}
-
 type DefaultClient struct {
 	ctrl.Client
 }
