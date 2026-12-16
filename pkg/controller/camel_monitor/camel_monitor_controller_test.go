@@ -441,3 +441,132 @@ func TestReconcileApp_PrometheusRuleAlertsDisabled(t *testing.T) {
 		})
 	}
 }
+
+func TestReconcileApp_NamespaceConfiguration(t *testing.T) {
+	key := types.NamespacedName{Name: "test-app", Namespace: "team-a"}
+	req := ctrl.Request{NamespacedName: key}
+
+	newFixtures := func(nsAnnotations, deployAnnotations map[string]string) (*corev1.Namespace, *v1alpha1.CamelMonitor, *appsv1.Deployment) {
+		ns := &corev1.Namespace{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:        "team-a",
+				Annotations: nsAnnotations,
+			},
+		}
+		app := &v1alpha1.CamelMonitor{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "test-app",
+				Namespace: "team-a",
+				Annotations: map[string]string{
+					v1alpha1.MonitorImportedKindLabel: "Deployment",
+					v1alpha1.MonitorImportedNameLabel: "my-deploy",
+				},
+			},
+		}
+		deploy := &appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:        "my-deploy",
+				Namespace:   "team-a",
+				Annotations: deployAnnotations,
+			},
+			Spec: appsv1.DeploymentSpec{
+				Replicas: ptr.To(int32(0)),
+				Template: corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "main", Image: "my-image:v1"}}},
+				},
+				Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "test-app"}},
+			},
+		}
+
+		return ns, app, deploy
+	}
+
+	t.Run("disabled by default ignores namespace annotations", func(t *testing.T) {
+		t.Setenv(platform.EnableNamespaceConfigurationEnvVariable, "")
+		t.Setenv(platform.CamelMonitorPollIntervalSeconds, "60")
+
+		ns, app, deploy := newFixtures(
+			map[string]string{v1alpha1.MonitorPollingIntervalSecondsAnnotation: "15"},
+			nil,
+		)
+		fakeClient, err := internal.NewFakeClient(ns, app, deploy)
+		require.NoError(t, err)
+
+		r := &reconcileApp{
+			client:   fakeClient,
+			reader:   fakeClient,
+			scheme:   fakeClient.Scheme(),
+			recorder: events.NewFakeRecorder(10),
+		}
+
+		res, err := r.Reconcile(context.TODO(), req)
+		require.NoError(t, err)
+		require.Equal(t, 60*time.Second, res.RequeueAfter)
+	})
+
+	t.Run("namespace overrides operator default when enabled", func(t *testing.T) {
+		t.Setenv(platform.EnableNamespaceConfigurationEnvVariable, "true")
+		t.Setenv(platform.CamelMonitorPollIntervalSeconds, "60")
+
+		ns, app, deploy := newFixtures(
+			map[string]string{v1alpha1.MonitorPollingIntervalSecondsAnnotation: "15"},
+			nil,
+		)
+		fakeClient, err := internal.NewFakeClient(ns, app, deploy)
+		require.NoError(t, err)
+
+		r := &reconcileApp{
+			client:   fakeClient,
+			reader:   fakeClient,
+			scheme:   fakeClient.Scheme(),
+			recorder: events.NewFakeRecorder(10),
+		}
+
+		res, err := r.Reconcile(context.TODO(), req)
+		require.NoError(t, err)
+		require.Equal(t, 15*time.Second, res.RequeueAfter)
+	})
+
+	t.Run("application overrides namespace when enabled", func(t *testing.T) {
+		t.Setenv(platform.EnableNamespaceConfigurationEnvVariable, "true")
+		t.Setenv(platform.CamelMonitorPollIntervalSeconds, "60")
+
+		ns, app, deploy := newFixtures(
+			map[string]string{v1alpha1.MonitorPollingIntervalSecondsAnnotation: "15"},
+			map[string]string{v1alpha1.MonitorPollingIntervalSecondsAnnotation: "5"},
+		)
+		fakeClient, err := internal.NewFakeClient(ns, app, deploy)
+		require.NoError(t, err)
+
+		r := &reconcileApp{
+			client:   fakeClient,
+			reader:   fakeClient,
+			scheme:   fakeClient.Scheme(),
+			recorder: events.NewFakeRecorder(10),
+		}
+
+		res, err := r.Reconcile(context.TODO(), req)
+		require.NoError(t, err)
+		require.Equal(t, 5*time.Second, res.RequeueAfter)
+	})
+
+	t.Run("missing namespace falls back to operator default", func(t *testing.T) {
+		t.Setenv(platform.EnableNamespaceConfigurationEnvVariable, "true")
+		t.Setenv(platform.CamelMonitorPollIntervalSeconds, "45")
+
+		_, app, deploy := newFixtures(nil, nil)
+		fakeClient, err := internal.NewFakeClient(app, deploy)
+		require.NoError(t, err)
+
+		r := &reconcileApp{
+			client:   fakeClient,
+			reader:   fakeClient,
+			scheme:   fakeClient.Scheme(),
+			recorder: events.NewFakeRecorder(10),
+		}
+
+		res, err := r.Reconcile(context.TODO(), req)
+		require.NoError(t, err)
+		require.Equal(t, 45*time.Second, res.RequeueAfter)
+	})
+}

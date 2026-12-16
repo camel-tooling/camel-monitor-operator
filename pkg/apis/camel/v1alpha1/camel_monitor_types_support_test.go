@@ -112,3 +112,33 @@ func TestSetPressureConditionIgnoresOtherConditions(t *testing.T) {
 
 	assert.Equal(t, metav1.ConditionFalse, status.GetCondition(ConditionTypePressure).Status)
 }
+
+func TestImportNamespaceCamelAnnotations(t *testing.T) {
+	cmon := NewCamelMonitor("default", "my-app")
+	cmon.Annotations = map[string]string{
+		MonitorImportedKindLabel:                "Deployment",
+		MonitorImportedNameLabel:                "my-deploy",
+		MonitorPollingIntervalSecondsAnnotation: "15",
+	}
+
+	cmon.ImportNamespaceCamelAnnotations(map[string]string{
+		MonitorPollingIntervalSecondsAnnotation:       "45",
+		MonitorObservabilityServicesHealthPorts:       "9090",
+		MonitorSLIExchangeErrorPercentageAnnotation:   "25",
+		MonitorSLIExchangeWarningPercentageAnnotation: "10",
+		MonitorImportedNameLabel:                      "should-not-overwrite",
+		"camel.apache.org/custom-unrelated":           "ignored",
+		"other.io/annotation":                         "ignored",
+	})
+
+	// Application-level annotation wins over namespace-level annotation
+	assert.Equal(t, "15", cmon.Annotations[MonitorPollingIntervalSecondsAnnotation])
+	// Namespace-level feature configuration annotations are imported
+	assert.Equal(t, "9090", cmon.Annotations[MonitorObservabilityServicesHealthPorts])
+	assert.Equal(t, "25", cmon.Annotations[MonitorSLIExchangeErrorPercentageAnnotation])
+	assert.Equal(t, "10", cmon.Annotations[MonitorSLIExchangeWarningPercentageAnnotation])
+	// Internal and non-configuration annotations are ignored
+	assert.Equal(t, "my-deploy", cmon.Annotations[MonitorImportedNameLabel])
+	assert.NotContains(t, cmon.Annotations, "camel.apache.org/custom-unrelated")
+	assert.NotContains(t, cmon.Annotations, "other.io/annotation")
+}

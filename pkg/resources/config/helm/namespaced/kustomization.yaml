@@ -24,3 +24,8 @@ commonLabels:
 resources:
 - ../../rbac/namespaced
 - ../../rbac
+
+patches:
+ - target:
+      kind: ClusterRoleBinding
+   path: patch-rolebinding-subjects.yaml
