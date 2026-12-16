@@ -30,6 +30,7 @@ import (
 	"github.com/camel-tooling/camel-monitor-operator/pkg/platform"
 	"github.com/camel-tooling/camel-monitor-operator/pkg/util/log"
 	"github.com/camel-tooling/camel-monitor-operator/pkg/util/monitoring"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -135,14 +136,17 @@ func (r *reconcileApp) Reconcile(ctx context.Context, request reconcile.Request)
 		return reconcile.Result{}, err
 	}
 
+	target := instance.DeepCopy()
+	r.applyNamespaceConfiguration(ctx, target, rlog)
+
 	// Right after the operator starts all the CamelMonitors without status are reconciled at once: we spread them.
-	if delay := r.startupShuffleDelay(&instance, request.NamespacedName, time.Now()); delay > 0 {
+	if delay := r.startupShuffleDelay(target, request.NamespacedName, time.Now()); delay > 0 {
 		return reconcile.Result{RequeueAfter: delay}, nil
 	}
 
 	// The polling loop is driven by an in-memory requeue, lost when the operator restarts: all the resources are
 	// reconciled at once. We only monitor the ones due, the others wait for their next cycle.
-	if remaining := timeUntilNextPoll(&instance, time.Now()); remaining > 0 {
+	if remaining := timeUntilNextPoll(target, time.Now()); remaining > 0 {
 		return reconcile.Result{RequeueAfter: remaining}, nil
 	}
 
@@ -152,7 +156,6 @@ func (r *reconcileApp) Reconcile(ctx context.Context, request reconcile.Request)
 		return reconcile.Result{}, err
 	}
 
-	target := instance.DeepCopy()
 	targetLog := rlog.ForCamelMonitor(target)
 
 	for _, a := range r.newActions(targetLog) {
@@ -200,6 +203,32 @@ func (r *reconcileApp) newActions(logger log.Logger) []Action {
 	}
 
 	return actions
+}
+
+// applyNamespaceConfiguration loads the Namespace via the non-cached API reader (requiring only the get verb)
+// and imports the supported feature-configuration annotations onto target when namespace configuration is enabled.
+func (r *reconcileApp) applyNamespaceConfiguration(ctx context.Context, target *v1alpha1.CamelMonitor, rlog log.Logger) {
+	if !platform.IsNamespaceConfigurationEnabled() {
+		return
+	}
+
+	reader := r.reader
+	if reader == nil {
+		reader = r.client
+	}
+
+	var ns corev1.Namespace
+
+	err := reader.Get(ctx, ctrl.ObjectKey{Name: target.Namespace}, &ns)
+	if err != nil {
+		if !k8serrors.IsNotFound(err) {
+			rlog.Errorf(err, "Could not load namespace %s for namespace-level configuration, falling back to defaults", target.Namespace)
+		}
+
+		return
+	}
+
+	target.ImportNamespaceCamelAnnotations(ns.Annotations)
 }
 
 // addPrometheusRuleAlertsOnce creates the generic alert PrometheusRule, if enabled, the first time it is called. Like

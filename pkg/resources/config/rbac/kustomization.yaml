@@ -24,3 +24,5 @@ kind: Kustomization
 resources:
 - operator-role-leases.yaml
 - operator-role-binding-leases.yaml
+- get-namespaces-cluster-role.yaml
+- get-namespaces-cluster-role-binding.yaml
