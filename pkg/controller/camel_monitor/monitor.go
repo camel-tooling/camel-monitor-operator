@@ -39,7 +39,7 @@ import (
 // NewMonitorAction returns an action that monitors the App.
 func NewMonitorAction(c client.Client, hasPrometheusCRDs, hasGrafanaCRDs bool) Action {
 	return &monitorAction{
-		baseAction:        baseAction{client: c},
+		client:            c,
 		hasPrometheusCRDs: hasPrometheusCRDs,
 		hasGrafanaCRDs:    hasGrafanaCRDs,
 	}
