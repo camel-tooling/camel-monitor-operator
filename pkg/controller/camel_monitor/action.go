@@ -27,7 +27,6 @@ import (
 
 // Action --.
 type Action interface {
-	client.Injectable
 	log.Injectable
 
 	// a user friendly name for the action
@@ -43,10 +42,6 @@ type Action interface {
 type baseAction struct {
 	client client.Client
 	L      log.Logger
-}
-
-func (action *baseAction) InjectClient(client client.Client) {
-	action.client = client
 }
 
 func (action *baseAction) InjectLogger(log log.Logger) {

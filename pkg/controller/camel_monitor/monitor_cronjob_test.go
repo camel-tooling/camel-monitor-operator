@@ -46,8 +46,7 @@ func TestMonitorActionBakingCronjobMissing(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	_, err = action.Handle(context.TODO(), app)
 
@@ -84,8 +83,7 @@ func TestMonitorActionDeploymentCronJobWaiting(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, cronjob)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 
@@ -141,8 +139,7 @@ func TestMonitorActionDeploymentCronJobActive(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, cronjob, pod1, pod2)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 
@@ -200,8 +197,7 @@ func TestMonitorActionDeploymentCronJobFailed(t *testing.T) {
 	fakeClient, err := internal.NewFakeClient(app, cronjob, pod1, pod2)
 	require.NoError(t, err)
 
-	action := &monitorAction{}
-	action.InjectClient(fakeClient)
+	action := NewMonitorAction(fakeClient, false, false)
 
 	target, err := action.Handle(context.TODO(), app)
 

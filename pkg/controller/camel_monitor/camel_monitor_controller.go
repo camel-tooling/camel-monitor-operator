@@ -192,11 +192,10 @@ func (r *reconcileApp) Reconcile(ctx context.Context, request reconcile.Request)
 // logger of the CamelMonitor: sharing them would mix the logs of concurrent reconciles.
 func (r *reconcileApp) newActions(logger log.Logger) []Action {
 	actions := []Action{
-		NewMonitorAction(r.hasPrometheusCRDs, r.hasGrafanaCRDs),
+		NewMonitorAction(r.client, r.hasPrometheusCRDs, r.hasGrafanaCRDs),
 	}
 
 	for _, a := range actions {
-		a.InjectClient(r.client)
 		a.InjectLogger(logger)
 	}
 
