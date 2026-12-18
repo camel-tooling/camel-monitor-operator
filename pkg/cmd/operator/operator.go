@@ -177,6 +177,8 @@ func Run(healthPort, monitoringPort int, leaderElection bool, leaderElectionID s
 		&batchv1.CronJob{}:   selector,
 		// The operator only needs a few Pod fields: keep the informer memory footprint small.
 		&corev1.Pod{}: {Transform: slimPod},
+		// The operator only needs Camel configuration annotations from Namespaces.
+		&corev1.Namespace{}: {Transform: slimNamespace},
 	}
 
 	options := cache.Options{
@@ -265,6 +267,39 @@ func slimPod(obj any) (any, error) {
 			PodIP:      pod.Status.PodIP,
 			Conditions: pod.Status.Conditions,
 		},
+	}, nil
+}
+
+// slimNamespace reduces a Namespace to the only fields used by the operator (identity and Camel feature-configuration
+// annotations) before it is stored in the informer cache.
+func slimNamespace(obj any) (any, error) {
+	ns, ok := obj.(*corev1.Namespace)
+	if !ok {
+		// i.e., a DeletedFinalStateUnknown tombstone
+		return obj, nil
+	}
+
+	var annotations map[string]string
+
+	for _, key := range v1alpha1.ConfigAnnotations() {
+		v := ns.Annotations[key]
+		if v == "" {
+			continue
+		}
+
+		if annotations == nil {
+			annotations = make(map[string]string)
+		}
+
+		annotations[key] = v
+	}
+
+	return &corev1.Namespace{
+		TypeMeta:        ns.TypeMeta,
+		Name:            ns.Name,
+		UID:             ns.UID,
+		ResourceVersion: ns.ResourceVersion,
+		Annotations:     annotations,
 	}, nil
 }
 

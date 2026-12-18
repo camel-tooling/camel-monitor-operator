@@ -205,21 +205,16 @@ func (r *reconcileApp) newActions(logger log.Logger) []Action {
 	return actions
 }
 
-// applyNamespaceConfiguration loads the Namespace via the non-cached API reader (requiring only the get verb)
-// and imports the supported feature-configuration annotations onto target when namespace configuration is enabled.
+// applyNamespaceConfiguration loads the Namespace from the informer cache and imports the supported
+// feature-configuration annotations onto target when namespace configuration is enabled.
 func (r *reconcileApp) applyNamespaceConfiguration(ctx context.Context, target *v1alpha1.CamelMonitor, rlog log.Logger) {
 	if !platform.IsNamespaceConfigurationEnabled() {
 		return
 	}
 
-	reader := r.reader
-	if reader == nil {
-		reader = r.client
-	}
-
 	var ns corev1.Namespace
 
-	err := reader.Get(ctx, ctrl.ObjectKey{Name: target.Namespace}, &ns)
+	err := r.client.Get(ctx, ctrl.ObjectKey{Name: target.Namespace}, &ns)
 	if err != nil {
 		if !k8serrors.IsNotFound(err) {
 			rlog.Errorf(err, "Could not load namespace %s for namespace-level configuration, falling back to defaults", target.Namespace)

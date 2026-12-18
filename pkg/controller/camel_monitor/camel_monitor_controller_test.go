@@ -494,7 +494,6 @@ func TestReconcileApp_NamespaceConfiguration(t *testing.T) {
 
 		r := &reconcileApp{
 			client:   fakeClient,
-			reader:   fakeClient,
 			scheme:   fakeClient.Scheme(),
 			recorder: events.NewFakeRecorder(10),
 		}
@@ -517,7 +516,6 @@ func TestReconcileApp_NamespaceConfiguration(t *testing.T) {
 
 		r := &reconcileApp{
 			client:   fakeClient,
-			reader:   fakeClient,
 			scheme:   fakeClient.Scheme(),
 			recorder: events.NewFakeRecorder(10),
 		}
@@ -540,7 +538,6 @@ func TestReconcileApp_NamespaceConfiguration(t *testing.T) {
 
 		r := &reconcileApp{
 			client:   fakeClient,
-			reader:   fakeClient,
 			scheme:   fakeClient.Scheme(),
 			recorder: events.NewFakeRecorder(10),
 		}
@@ -560,7 +557,6 @@ func TestReconcileApp_NamespaceConfiguration(t *testing.T) {
 
 		r := &reconcileApp{
 			client:   fakeClient,
-			reader:   fakeClient,
 			scheme:   fakeClient.Scheme(),
 			recorder: events.NewFakeRecorder(10),
 		}
