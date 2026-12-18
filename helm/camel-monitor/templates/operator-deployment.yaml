@@ -70,6 +70,10 @@ spec:
               value: {{ .Values.operator.operatorId }}
             - name: CHECK_VERSION_UPGRADE
               value: {{ .Values.operator.checkVersionUpgrade | quote }}
+            {{- if and .Values.operator.global .Values.operator.consolePluginImage }}
+            - name: OPENSHIFT_CONSOLE_PLUGIN_IMAGE
+              value: {{ .Values.operator.consolePluginImage | quote }}
+            {{- end }}
             {{- with .Values.operator.extraEnv }}
             {{- . | toYaml | nindent 12 }}
             {{- end }}
