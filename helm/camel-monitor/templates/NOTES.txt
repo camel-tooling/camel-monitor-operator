@@ -1,1 +1,17 @@
 Thanks for installing Camel Monitor Operator version {{ .Chart.Version }}!
+{{- if and .Values.operator.global .Values.operator.consolePluginImage (.Capabilities.APIVersions.Has "console.openshift.io/v1/ConsolePlugin") }}
+
+The operator deploys the Camel Dashboard console plugin. Enable it in the OpenShift web console
+in Administration > Cluster Settings > Configuration > Console operator > Console plugins, or with:
+
+  oc patch consoles.operator.openshift.io cluster --type=json \
+    -p '[{"op":"add","path":"/spec/plugins/-","value":"camel-dashboard-console"}]'
+{{- if not .Values.operator.consolePluginCleanupHook }}
+
+The ConsolePlugin is cluster-scoped and is not removed by helm uninstall. Delete it afterwards with:
+
+  oc delete consoleplugin camel-dashboard-console
+
+or set operator.consolePluginCleanupHook=true to delete it with a post-delete hook.
+{{- end }}
+{{- end }}

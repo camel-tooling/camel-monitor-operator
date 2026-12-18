@@ -161,6 +161,20 @@
           "enum": ["true", "false"],
           "default": "true"
         },
+        "consolePluginImage": {
+          "type": "string",
+          "description": "Camel Dashboard console plugin image, deployed by the operator on OpenShift when global. Disabled when empty (default)",
+          "default": ""
+        },
+        "consolePluginCleanupHook": {
+          "type": "boolean",
+          "description": "Run a post-delete hook deleting the cluster-scoped ConsolePlugin on uninstall",
+          "default": false
+        },
+        "consolePluginCleanupImage": {
+          "type": "string",
+          "description": "Image providing the oc CLI, used by the console plugin cleanup hook"
+        },
         "annotations": {
           "type": ["object", "null"],
           "description": "Annotations to add to the deployment",
