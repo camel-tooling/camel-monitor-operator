@@ -154,6 +154,50 @@ func TestSlimPod_NotAPod(t *testing.T) {
 	assert.Equal(t, "tombstone", res)
 }
 
+func TestSlimNamespace(t *testing.T) {
+	ns := &corev1.Namespace{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:            "team-a",
+			UID:             "uid",
+			ResourceVersion: "42",
+			Labels:          map[string]string{"env": "prod"},
+			Annotations: map[string]string{
+				v1alpha1.MonitorPollingIntervalSecondsAnnotation:   "15",
+				v1alpha1.MonitorObservabilityServicesHealthPorts:   "9090",
+				"camel.apache.org/unrelated":                       "drop-me",
+				"kubectl.kubernetes.io/last-applied-configuration": "huge-json",
+			},
+		},
+		Status: corev1.NamespaceStatus{
+			Phase: corev1.NamespaceActive,
+		},
+	}
+
+	res, err := slimNamespace(ns)
+	require.NoError(t, err)
+
+	slim, ok := res.(*corev1.Namespace)
+	require.True(t, ok)
+
+	assert.Equal(t, "team-a", slim.Name)
+	assert.Equal(t, "42", slim.ResourceVersion)
+	assert.Empty(t, slim.Labels)
+	assert.Empty(t, slim.Status.Phase)
+	assert.Equal(t, map[string]string{
+		v1alpha1.MonitorPollingIntervalSecondsAnnotation: "15",
+		v1alpha1.MonitorObservabilityServicesHealthPorts: "9090",
+	}, slim.Annotations)
+
+	// the original object must not be mutated
+	assert.Len(t, ns.Annotations, 4)
+}
+
+func TestSlimNamespace_NotANamespace(t *testing.T) {
+	res, err := slimNamespace("tombstone")
+	require.NoError(t, err)
+	assert.Equal(t, "tombstone", res)
+}
+
 func TestGetLabelSelector(t *testing.T) {
 	tests := []struct {
 		name  string
