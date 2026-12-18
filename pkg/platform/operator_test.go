@@ -360,8 +360,13 @@ func TestIsNamespaceConfigurationEnabled(t *testing.T) {
 	})
 
 	t.Run("case insensitive true", func(t *testing.T) {
-		t.Setenv(EnableNamespaceConfigurationEnvVariable, " TRUE ")
+		t.Setenv(EnableNamespaceConfigurationEnvVariable, "TRUE")
 		assert.True(t, IsNamespaceConfigurationEnabled())
+	})
+
+	t.Run("disabled when whitespace around true", func(t *testing.T) {
+		t.Setenv(EnableNamespaceConfigurationEnvVariable, " true ")
+		assert.False(t, IsNamespaceConfigurationEnabled())
 	})
 
 	t.Run("disabled when false", func(t *testing.T) {

@@ -326,7 +326,7 @@ func GetMavenBaseRepoUrl() string {
 // It is disabled by default.
 func IsNamespaceConfigurationEnabled() bool {
 	if enabled, envSet := os.LookupEnv(EnableNamespaceConfigurationEnvVariable); envSet {
-		return strings.EqualFold(strings.TrimSpace(enabled), "true")
+		return strings.EqualFold(enabled, "true")
 	}
 
 	return false
