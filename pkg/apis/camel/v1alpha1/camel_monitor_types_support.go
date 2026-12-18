@@ -157,11 +157,54 @@ func (cmonStatus *CamelMonitorStatus) SetPressureCondition() {
 	})
 }
 
+// ConfigAnnotations returns the feature-configuration annotation keys supported at namespace and application level.
+func ConfigAnnotations() []string {
+	return []string{
+		MonitorPollingIntervalSecondsAnnotation,
+		MonitorObservabilityServicesHealthPorts,
+		MonitorObservabilityServicesMetricsPorts,
+		MonitorObservabilityServicesMetricsEndpoint,
+		MonitorObservabilityServicesHealthEndpoint,
+		MonitorSLIExchangeErrorPercentageAnnotation,
+		MonitorSLIExchangeWarningPercentageAnnotation,
+	}
+}
+
 // ImportCamelAnnotations copies all camel annotations from the deployment to the App.
 func (monitor *CamelMonitor) ImportCamelAnnotations(annotations map[string]string) {
+	if len(annotations) == 0 {
+		return
+	}
+
+	if monitor.Annotations == nil {
+		monitor.Annotations = make(map[string]string)
+	}
+
 	for k, v := range annotations {
 		if strings.HasPrefix(k, camelPrefix) {
 			monitor.Annotations[k] = v
+		}
+	}
+}
+
+// ImportNamespaceCamelAnnotations copies only the supported feature-configuration annotations from the Namespace
+// onto the CamelMonitor when they are not already set, preserving application > namespace priority.
+func (monitor *CamelMonitor) ImportNamespaceCamelAnnotations(annotations map[string]string) {
+	if len(annotations) == 0 {
+		return
+	}
+
+	if monitor.Annotations == nil {
+		monitor.Annotations = make(map[string]string)
+	}
+
+	for _, key := range ConfigAnnotations() {
+		if monitor.Annotations[key] != "" {
+			continue
+		}
+
+		if v := annotations[key]; v != "" {
+			monitor.Annotations[key] = v
 		}
 	}
 }

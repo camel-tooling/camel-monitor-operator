@@ -30,23 +30,24 @@ import (
 )
 
 const (
-	OperatorWatchNamespaceEnvVariable      = "WATCH_NAMESPACE"
-	OperatorNamespaceEnvVariable           = "NAMESPACE"
-	createPrometheusPodMonitorEnvVariable  = "CREATE_PROMETHEUS_POD_MONITOR"
-	createPrometheusRulesEnvVariable       = "CREATE_PROMETHEUS_RULE"
-	createGrafanaDashboardEnvVariable      = "CREATE_GRAFANA_DASHBOARD"
-	PrometheusLabelEnvVariable             = "PROMETHEUS_LABEL"
-	PrometheusRuleLabelEnvVariable         = "PROMETHEUS_RULE_LABEL"
-	GrafanaLabelEnvVariable                = "GRAFANA_LABEL"
-	GrafanaDatasourceEnvVariable           = "GRAFANA_DS"
-	maxIdleEnvVariable                     = "MAX_IDLE_SEC"
-	checkVersionUpgradeEnvVariable         = "CHECK_VERSION_UPGRADE"
-	mavenBaseRepoUrlEnvVariable            = "MAVEN_BASE_REPO_URL"
-	clientQPSEnvVariable                   = "CLIENT_QPS"
-	clientBurstEnvVariable                 = "CLIENT_BURST"
-	maxConcurrentReconcilesEnvVariable     = "MAX_CONCURRENT_RECONCILES"
-	PollingShufflePercentEnvVariable       = "POLLING_SHUFFLE_PERCENT"
-	maxConcurrentPodInspectionsEnvVariable = "MAX_CONCURRENT_POD_INSPECTIONS"
+	OperatorWatchNamespaceEnvVariable       = "WATCH_NAMESPACE"
+	OperatorNamespaceEnvVariable            = "NAMESPACE"
+	createPrometheusPodMonitorEnvVariable   = "CREATE_PROMETHEUS_POD_MONITOR"
+	createPrometheusRulesEnvVariable        = "CREATE_PROMETHEUS_RULE"
+	createGrafanaDashboardEnvVariable       = "CREATE_GRAFANA_DASHBOARD"
+	PrometheusLabelEnvVariable              = "PROMETHEUS_LABEL"
+	PrometheusRuleLabelEnvVariable          = "PROMETHEUS_RULE_LABEL"
+	GrafanaLabelEnvVariable                 = "GRAFANA_LABEL"
+	GrafanaDatasourceEnvVariable            = "GRAFANA_DS"
+	maxIdleEnvVariable                      = "MAX_IDLE_SEC"
+	checkVersionUpgradeEnvVariable          = "CHECK_VERSION_UPGRADE"
+	mavenBaseRepoUrlEnvVariable             = "MAVEN_BASE_REPO_URL"
+	clientQPSEnvVariable                    = "CLIENT_QPS"
+	clientBurstEnvVariable                  = "CLIENT_BURST"
+	maxConcurrentReconcilesEnvVariable      = "MAX_CONCURRENT_RECONCILES"
+	PollingShufflePercentEnvVariable        = "POLLING_SHUFFLE_PERCENT"
+	maxConcurrentPodInspectionsEnvVariable  = "MAX_CONCURRENT_POD_INSPECTIONS"
+	EnableNamespaceConfigurationEnvVariable = "ENABLE_NAMESPACE_CONFIGURATION"
 
 	CamelMonitorLabelSelector = "LABEL_SELECTOR"
 
@@ -319,4 +320,14 @@ func GetMavenBaseRepoUrl() string {
 	}
 
 	return defaults.DefaultMavenBaseRepo
+}
+
+// IsNamespaceConfigurationEnabled returns true if namespace-level configuration via Namespace annotations is enabled.
+// It is disabled by default.
+func IsNamespaceConfigurationEnabled() bool {
+	if enabled, envSet := os.LookupEnv(EnableNamespaceConfigurationEnvVariable); envSet {
+		return strings.EqualFold(enabled, "true")
+	}
+
+	return false
 }

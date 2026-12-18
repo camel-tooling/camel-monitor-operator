@@ -347,3 +347,30 @@ func TestGetMavenBaseRepoUrl(t *testing.T) {
 	t.Setenv(mavenBaseRepoUrlEnvVariable, "http://localhost:8080/maven2")
 	assert.Equal(t, "http://localhost:8080/maven2", GetMavenBaseRepoUrl())
 }
+
+func TestIsNamespaceConfigurationEnabled(t *testing.T) {
+	t.Run("disabled by default", func(t *testing.T) {
+		t.Setenv(EnableNamespaceConfigurationEnvVariable, "")
+		assert.False(t, IsNamespaceConfigurationEnabled())
+	})
+
+	t.Run("enabled when true", func(t *testing.T) {
+		t.Setenv(EnableNamespaceConfigurationEnvVariable, "true")
+		assert.True(t, IsNamespaceConfigurationEnabled())
+	})
+
+	t.Run("case insensitive true", func(t *testing.T) {
+		t.Setenv(EnableNamespaceConfigurationEnvVariable, "TRUE")
+		assert.True(t, IsNamespaceConfigurationEnabled())
+	})
+
+	t.Run("disabled when whitespace around true", func(t *testing.T) {
+		t.Setenv(EnableNamespaceConfigurationEnvVariable, " true ")
+		assert.False(t, IsNamespaceConfigurationEnabled())
+	})
+
+	t.Run("disabled when false", func(t *testing.T) {
+		t.Setenv(EnableNamespaceConfigurationEnvVariable, "false")
+		assert.False(t, IsNamespaceConfigurationEnabled())
+	})
+}

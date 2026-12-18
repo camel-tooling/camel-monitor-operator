@@ -130,6 +130,22 @@ kind: ClusterRole
 metadata:
   labels:
     app: camel-monitor
+  name: camel-monitor-operator-namespaces
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - get
+  - list
+  - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app: camel-monitor
   name: camel-monitor-operator-openshift
 rules:
 - apiGroups:
@@ -212,6 +228,21 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: camel-monitor-operator-grafana
+subjects:
+- kind: ServiceAccount
+  name: camel-monitor-operator
+  namespace: '{{ .Release.Namespace }}'
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app: camel-monitor
+  name: camel-monitor-operator-namespaces
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: camel-monitor-operator-namespaces
 subjects:
 - kind: ServiceAccount
   name: camel-monitor-operator
