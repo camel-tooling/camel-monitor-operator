@@ -30,6 +30,15 @@ operator:
   nodeSelector: {}
   logLevel: "info"
   checkVersionUpgrade: "true"
+  # Camel Dashboard console plugin deployed by the operator (OpenShift, global operator only). Disabled when empty.
+  # Uninstall the standalone camel-dashboard-console chart first: both manage the same resources.
+  # e.g. quay.io/camel-tooling/camel-dashboard-console:1.1.0
+  consolePluginImage: ""
+  # Run a post-delete hook on helm uninstall to delete the cluster-scoped ConsolePlugin, which is not garbage
+  # collected with the operator. The hook gets delete permission on the camel-dashboard-console ConsolePlugin only.
+  consolePluginCleanupHook: false
+  # Image providing the oc CLI, used by the cleanup hook.
+  consolePluginCleanupImage: registry.redhat.io/openshift4/ose-tools-rhel9@sha256:ee65b244fc94d5765514c604dc0a288517dcdce68de65128d047622b6b30a618
   ## Deployment annotations
   annotations:
   serviceAccount:

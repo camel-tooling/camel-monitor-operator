@@ -31,3 +31,8 @@ printf "{{- end }}\n" >> ./helm/camel-monitor/templates/rbacs-namespaced.yaml
 printf "{{- if .Values.operator.global }}\n" >> ./helm/camel-monitor/templates/rbacs-descoped.yaml
 kustomize build ./pkg/resources/config/helm/descoped/. >> ./helm/camel-monitor/templates/rbacs-descoped.yaml
 printf "{{- end }}\n" >> ./helm/camel-monitor/templates/rbacs-descoped.yaml
+
+cat ./script/headers/yaml.txt > ./helm/camel-monitor/templates/rbacs-console.yaml
+printf "{{- if and .Values.operator.global .Values.operator.consolePluginImage }}\n" >> ./helm/camel-monitor/templates/rbacs-console.yaml
+kustomize build ./pkg/resources/config/helm/console/. >> ./helm/camel-monitor/templates/rbacs-console.yaml
+printf "{{- end }}\n" >> ./helm/camel-monitor/templates/rbacs-console.yaml
