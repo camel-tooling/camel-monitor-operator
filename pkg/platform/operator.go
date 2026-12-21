@@ -50,23 +50,27 @@ const (
 
 	CamelMonitorLabelSelector = "LABEL_SELECTOR"
 
-	CamelMonitorPollIntervalSeconds               = "POLL_INTERVAL_SECONDS"
-	DefaultPollingIntervalSeconds                 = 60
-	SLIExchangeErrorPercentage                    = "SLI_ERR_PERCENTAGE"
-	defaultSLIExchangeErrorPercentage             = 10
-	SLIExchangeWarningPercentage                  = "SLI_WARN_PERCENTAGE"
-	defaultSLIExchangeWarningPercentage           = 5
-	CamelMonitorObservabilityHealthPorts          = "OBSERVABILITY_HEALTH_PORTS"
-	CamelMonitorObservabilityMetricsPorts         = "OBSERVABILITY_METRICS_PORTS"
-	CamelMonitorObservabilityMetrics              = "OBSERVABILITY_METRICS_ENDPOINTS"
-	CamelMonitorObservabilityHealth               = "OBSERVABILITY_HEALTH_ENDPOINTS"
-	defaultGrafanaDatasource                      = "prometheus"
-	defaultMaxIdleSec                     int     = 60
-	defaultClientQPS                      float32 = 20
-	defaultClientBurst                    int     = 200
-	defaultMaxConcurrentReconciles        int     = 1
-	defaultMaxConcurrentPodInspections    int     = 5
-	defaultPollingShufflePercent          int     = 0
+	CamelMonitorPollIntervalSeconds                      = "POLL_INTERVAL_SECONDS"
+	DefaultPollingIntervalSeconds                        = 60
+	SLIExchangeErrorPercentage                           = "SLI_ERR_PERCENTAGE"
+	defaultSLIExchangeErrorPercentage                    = 10
+	SLIExchangeWarningPercentage                         = "SLI_WARN_PERCENTAGE"
+	defaultSLIExchangeWarningPercentage                  = 5
+	SLIExchangeDeviationErrorPercentage                  = "SLI_DEVIATION_ERR_PERCENTAGE"
+	defaultSLIExchangeDeviationErrorPercentage           = 50
+	SLIExchangeDeviationWarningPercentage                = "SLI_DEVIATION_WARN_PERCENTAGE"
+	defaultSLIExchangeDeviationWarningPercentage         = 25
+	CamelMonitorObservabilityHealthPorts                 = "OBSERVABILITY_HEALTH_PORTS"
+	CamelMonitorObservabilityMetricsPorts                = "OBSERVABILITY_METRICS_PORTS"
+	CamelMonitorObservabilityMetrics                     = "OBSERVABILITY_METRICS_ENDPOINTS"
+	CamelMonitorObservabilityHealth                      = "OBSERVABILITY_HEALTH_ENDPOINTS"
+	defaultGrafanaDatasource                             = "prometheus"
+	defaultMaxIdleSec                            int     = 60
+	defaultClientQPS                             float32 = 20
+	defaultClientBurst                           int     = 200
+	defaultMaxConcurrentReconciles               int     = 1
+	defaultMaxConcurrentPodInspections           int     = 5
+	defaultPollingShufflePercent                 int     = 0
 
 	OperatorLockName = "camel-monitor-lock"
 )
@@ -301,6 +305,16 @@ func GetSLIExchangeErrorThreshold() int {
 // GetSLIExchangeWarningThreshold returns the SLI Exchange warning threshold configuration. It fallbacks to default value.
 func GetSLIExchangeWarningThreshold() int {
 	return getOperatorEnvAsInt(SLIExchangeWarningPercentage, "SLI exchange warning threshold", defaultSLIExchangeWarningPercentage)
+}
+
+// GetSLIExchangeDeviationErrorThreshold returns the SLI Exchange average deviation error threshold configuration. It fallbacks to default value.
+func GetSLIExchangeDeviationErrorThreshold() int {
+	return getOperatorEnvAsInt(SLIExchangeDeviationErrorPercentage, "SLI exchange deviation error threshold", defaultSLIExchangeDeviationErrorPercentage)
+}
+
+// GetSLIExchangeDeviationWarningThreshold returns the SLI Exchange average deviation warning threshold configuration. It fallbacks to default value.
+func GetSLIExchangeDeviationWarningThreshold() int {
+	return getOperatorEnvAsInt(SLIExchangeDeviationWarningPercentage, "SLI exchange deviation warning threshold", defaultSLIExchangeDeviationWarningPercentage)
 }
 
 // GetCheckVersionUpgrade returns the variable controlling the feature checking if a new Camel version is available.

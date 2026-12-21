@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -93,8 +94,9 @@ func (action *monitorAction) Handle(ctx context.Context, cmon *v1alpha1.CamelMon
 	// The conditions are kept as well: they are updated in place (see AddCondition), so that their transition time
 	// changes only when their status changes. Those that do not apply in this cycle are removed (see RemoveCondition).
 	targetApp.Status = v1alpha1.CamelMonitorStatus{
-		RuntimeSummary: cmon.Status.RuntimeSummary,
-		Conditions:     targetApp.Status.Conditions,
+		RuntimeSummary:   cmon.Status.RuntimeSummary,
+		AverageDeviation: cmon.Status.AverageDeviation.DeepCopy(),
+		Conditions:       targetApp.Status.Conditions,
 	}
 
 	deployImage := nonManagedApp.GetAppImage()
@@ -125,6 +127,18 @@ func (action *monitorAction) Handle(ctx context.Context, cmon *v1alpha1.CamelMon
 			sliErrPerc := getSLIExchangeErrorThreshold(targetApp)
 			sliWarnPerc := getSLIExchangeWarningThreshold(targetApp)
 			targetApp.Status.SuccessRate = getSLIExchangeSuccessRate(*appRuntimeInfo, *targetRuntimeSummary, &pollingInterval, sliErrPerc, sliWarnPerc)
+
+			samplingInterval := getSamplingInterval(cmon.Status.LastMonitoredTime, pollingInterval)
+			sliDevErrPerc := getSLIExchangeDeviationErrorThreshold(targetApp)
+			sliDevWarnPerc := getSLIExchangeDeviationWarningThreshold(targetApp)
+			targetApp.Status.AverageDeviation = getSLIExchangeAverageDeviation(
+				*appRuntimeInfo,
+				*targetRuntimeSummary,
+				cmon.Status.AverageDeviation,
+				&samplingInterval,
+				sliDevErrPerc,
+				sliDevWarnPerc,
+			)
 		}
 
 		if action.prometheusPodMonitorEnabled() {
@@ -345,4 +359,98 @@ func getSLIExchangeSuccessRate(app, target v1alpha1.RuntimeInfo, pollingInteval 
 	}
 
 	return &sliExchangeSuccessRate
+}
+
+const (
+	// sliDeviationEMAAlpha is the smoothing factor for the exponential moving average of TPM.
+	sliDeviationEMAAlpha = 0.2
+	// sliDeviationMinWarmupSamples is the minimum number of samples required before evaluating Warning/Error status.
+	sliDeviationMinWarmupSamples = 5
+)
+
+// getSamplingInterval returns the real time elapsed since the last monitoring cycle, so that the TPM stays correct
+// even when a cycle is delayed (shuffle, operator restart). It falls back to the polling interval when unknown.
+func getSamplingInterval(lastMonitoredTime *metav1.Time, fallback time.Duration) time.Duration {
+	if lastMonitoredTime != nil {
+		elapsed := time.Since(lastMonitoredTime.Time)
+		if elapsed > 0 {
+			return elapsed
+		}
+	}
+
+	return fallback
+}
+
+// getSLIExchangeAverageDeviation computes the exchanges per minute (TPM) of the last sampling interval and compares it
+// with the previous running average (EMA). The result is always expressed per minute, whatever the polling interval is.
+// The previous value is kept when the counters cannot be compared (negative delta after a Pod restart, invalid interval).
+func getSLIExchangeAverageDeviation(
+	app, target v1alpha1.RuntimeInfo,
+	prev *v1alpha1.SLIExchangeAverageDeviation,
+	samplingInterval *time.Duration,
+	sliErrPerc, sliWarnPerc int,
+) *v1alpha1.SLIExchangeAverageDeviation {
+	if samplingInterval == nil || *samplingInterval <= 0 {
+		return prev.DeepCopy()
+	}
+
+	totalLastInterval := target.Exchange.Total - app.Exchange.Total
+	if totalLastInterval < 0 {
+		// Pod restart or scale down reset the cumulative counter; preserve previous baseline.
+		return prev.DeepCopy()
+	}
+
+	currentTPM := float64(totalLastInterval) / samplingInterval.Minutes()
+
+	var (
+		prevAverageTPM float64
+		prevSamples    int
+	)
+
+	if prev != nil && prev.SamplesCount > 0 {
+		parsedAvg, err := strconv.ParseFloat(prev.AverageTPM, 64)
+		if err == nil {
+			prevAverageTPM = parsedAvg
+			prevSamples = prev.SamplesCount
+		}
+	}
+
+	newAverageTPM := currentTPM
+
+	if prevSamples > 0 {
+		newAverageTPM = sliDeviationEMAAlpha*currentTPM + (1-sliDeviationEMAAlpha)*prevAverageTPM
+	}
+
+	samplesCount := prevSamples + 1
+	intervalCopy := *samplingInterval
+
+	result := v1alpha1.SLIExchangeAverageDeviation{
+		CurrentTPM:               strconv.FormatFloat(currentTPM, 'f', 2, 64),
+		AverageTPM:               strconv.FormatFloat(newAverageTPM, 'f', 2, 64),
+		SamplesCount:             samplesCount,
+		SamplingIntervalDuration: &intervalCopy,
+	}
+
+	if prevSamples > 0 && prevAverageTPM > 0 {
+		deviation := ((currentTPM - prevAverageTPM) / prevAverageTPM) * 100
+		absDeviation := math.Abs(deviation)
+		result.DeviationPercentage = strconv.FormatFloat(deviation, 'f', 2, 64)
+
+		if samplesCount >= sliDeviationMinWarmupSamples {
+			switch {
+			case absDeviation > float64(sliErrPerc):
+				result.Status = v1alpha1.SLIExchangeAverageDeviationStatusError
+			case absDeviation > float64(sliWarnPerc):
+				result.Status = v1alpha1.SLIExchangeAverageDeviationStatusWarning
+			default:
+				result.Status = v1alpha1.SLIExchangeAverageDeviationStatusSuccess
+			}
+		}
+	}
+
+	if target.Exchange.LastTimestamp != nil {
+		result.LastTimestamp = target.Exchange.LastTimestamp
+	}
+
+	return &result
 }

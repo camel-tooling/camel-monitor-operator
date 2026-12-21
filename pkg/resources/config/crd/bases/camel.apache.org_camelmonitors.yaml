@@ -418,6 +418,46 @@ spec:
                       Populated per-Pod, omitted on RuntimeSummary.
                     type: string
                 type: object
+              sliExchangeAverageDeviation:
+                description: |-
+                  AverageDeviation reports the Service Level Indicator (SLI) for Camel exchange throughput (exchanges per minute)
+                  deviation compared against the application's running average TPM.
+                properties:
+                  averageTPM:
+                    description: |-
+                      AverageTPM is the running exponential moving average of exchanges per minute for this application,
+                      formatted to two decimal places (e.g., "100.50").
+                    type: string
+                  currentTPM:
+                    description: |-
+                      CurrentTPM is the number of exchanges per minute observed during the latest sampling interval,
+                      formatted to two decimal places (e.g., "120.00").
+                    type: string
+                  deviationPercentage:
+                    description: |-
+                      DeviationPercentage is the signed percentage deviation of CurrentTPM from the previous AverageTPM
+                      (e.g., "20.00" for a 20% spike, "-30.00" for a 30% drop). Empty when no baseline average exists yet.
+                    type: string
+                  lastTimestamp:
+                    description: LastTimestamp is the timestamp of the most recent
+                      exchange observed at the end of the sampling interval.
+                    format: date-time
+                    type: string
+                  samplesCount:
+                    description: SamplesCount is the number of valid sampling intervals
+                      accumulated in the running average.
+                    type: integer
+                  samplingInterval:
+                    description: SamplingIntervalDuration is the elapsed duration
+                      over which CurrentTPM was measured.
+                    format: int64
+                    type: integer
+                  status:
+                    description: |-
+                      Status is the evaluated SLI outcome ("Success", "Warning", or "Error") based on configured deviation thresholds;
+                      empty during warmup or when no baseline average exists.
+                    type: string
+                type: object
               sliExchangeSuccessRate:
                 description: |-
                   SuccessRate reports the Service Level Indicator (SLI) for Camel exchange success rate computed over the latest polling interval.

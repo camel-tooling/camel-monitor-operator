@@ -335,3 +335,35 @@ func getSLIExchangeWarningThreshold(target *v1alpha1.CamelMonitor) int {
 
 	return defaultValue
 }
+
+func getSLIExchangeDeviationErrorThreshold(target *v1alpha1.CamelMonitor) int {
+	defaultValue := platform.GetSLIExchangeDeviationErrorThreshold()
+	if target.Annotations == nil || target.Annotations[v1alpha1.MonitorSLIExchangeDeviationErrorPercentageAnnotation] == "" {
+		return defaultValue
+	}
+
+	val, err := strconv.Atoi(target.Annotations[v1alpha1.MonitorSLIExchangeDeviationErrorPercentageAnnotation])
+	if err == nil {
+		return val
+	}
+
+	log.Error(err, "could not properly parse SLI deviation error percentage, fallback to default operator value")
+
+	return defaultValue
+}
+
+func getSLIExchangeDeviationWarningThreshold(target *v1alpha1.CamelMonitor) int {
+	defaultValue := platform.GetSLIExchangeDeviationWarningThreshold()
+	if target.Annotations == nil || target.Annotations[v1alpha1.MonitorSLIExchangeDeviationWarningPercentageAnnotation] == "" {
+		return defaultValue
+	}
+
+	val, err := strconv.Atoi(target.Annotations[v1alpha1.MonitorSLIExchangeDeviationWarningPercentageAnnotation])
+	if err == nil {
+		return val
+	}
+
+	log.Error(err, "could not properly parse SLI deviation warning percentage, fallback to default operator value")
+
+	return defaultValue
+}

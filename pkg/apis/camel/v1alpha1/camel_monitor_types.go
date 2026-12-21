@@ -94,6 +94,9 @@ type CamelMonitorStatus struct {
 	// SuccessRate reports the Service Level Indicator (SLI) for Camel exchange success rate computed over the latest polling interval.
 	// Check Status ("Success", "Warning", "Error") and SamplingIntervalFailed to detect recent message processing regressions.
 	SuccessRate *SLIExchangeSuccessRate `json:"sliExchangeSuccessRate,omitempty"`
+	// AverageDeviation reports the Service Level Indicator (SLI) for Camel exchange throughput (exchanges per minute)
+	// deviation compared against the application's running average TPM.
+	AverageDeviation *SLIExchangeAverageDeviation `json:"sliExchangeAverageDeviation,omitempty"`
 	// Conditions provide structured diagnostic signals for the application:
 	// - "Healthy": True when all Pods report runtime health "UP"; False if any Pod is not ready or failed health checks;
 	// Unknown if no active Pod exists.
@@ -254,4 +257,43 @@ type SLIExchangeSuccessRate struct {
 	// Status is the evaluated SLI outcome ("Success", "Warning", or "Error") based on configured failure-rate thresholds;
 	// empty when no exchanges occurred and failure rate is 0.
 	Status SLIExchangeStatus `json:"status,omitempty"`
+}
+
+// SLIExchangeAverageDeviationStatus represents the evaluated health of the exchange average deviation SLI.
+type SLIExchangeAverageDeviationStatus string
+
+const (
+	// SLIExchangeAverageDeviationStatusError indicates the absolute TPM deviation percentage exceeded the error threshold
+	// (configured via the camel.apache.org/sli-exchange-deviation-error-percentage annotation, or the operator
+	// SLI_DEVIATION_ERR_PERCENTAGE env var, defaulting to 50%).
+	SLIExchangeAverageDeviationStatusError SLIExchangeAverageDeviationStatus = "Error"
+	// SLIExchangeAverageDeviationStatusWarning indicates the absolute TPM deviation percentage exceeded the warning threshold
+	// (configured via the camel.apache.org/sli-exchange-deviation-warning-percentage annotation, or the operator
+	// SLI_DEVIATION_WARN_PERCENTAGE env var, defaulting to 25%) without exceeding the error threshold.
+	SLIExchangeAverageDeviationStatusWarning SLIExchangeAverageDeviationStatus = "Warning"
+	// SLIExchangeAverageDeviationStatusSuccess indicates the absolute TPM deviation percentage is within acceptable thresholds.
+	SLIExchangeAverageDeviationStatusSuccess SLIExchangeAverageDeviationStatus = "Success"
+)
+
+// SLIExchangeAverageDeviation contains the Service Level Indicator (SLI) metrics for Camel exchange
+// throughput (exchanges per minute) compared against the application's running average TPM.
+type SLIExchangeAverageDeviation struct {
+	// CurrentTPM is the number of exchanges per minute observed during the latest sampling interval,
+	// formatted to two decimal places (e.g., "120.00").
+	CurrentTPM string `json:"currentTPM,omitempty"`
+	// AverageTPM is the running exponential moving average of exchanges per minute for this application,
+	// formatted to two decimal places (e.g., "100.50").
+	AverageTPM string `json:"averageTPM,omitempty"`
+	// DeviationPercentage is the signed percentage deviation of CurrentTPM from the previous AverageTPM
+	// (e.g., "20.00" for a 20% spike, "-30.00" for a 30% drop). Empty when no baseline average exists yet.
+	DeviationPercentage string `json:"deviationPercentage,omitempty"`
+	// SamplesCount is the number of valid sampling intervals accumulated in the running average.
+	SamplesCount int `json:"samplesCount,omitempty"`
+	// SamplingIntervalDuration is the elapsed duration over which CurrentTPM was measured.
+	SamplingIntervalDuration *time.Duration `json:"samplingInterval,omitempty"`
+	// LastTimestamp is the timestamp of the most recent exchange observed at the end of the sampling interval.
+	LastTimestamp *metav1.Time `json:"lastTimestamp,omitempty"`
+	// Status is the evaluated SLI outcome ("Success", "Warning", or "Error") based on configured deviation thresholds;
+	// empty during warmup or when no baseline average exists.
+	Status SLIExchangeAverageDeviationStatus `json:"status,omitempty"`
 }

@@ -75,3 +75,33 @@ func TestGetSLIExchangeWarningThreshold(t *testing.T) {
 		v1alpha1.MonitorSLIExchangeWarningPercentageAnnotation: "not-a-number",
 	})))
 }
+
+func TestGetSLIExchangeDeviationErrorThreshold(t *testing.T) {
+	t.Setenv(platform.SLIExchangeDeviationErrorPercentage, "60")
+
+	assert.Equal(t, 60, getSLIExchangeDeviationErrorThreshold(monitorWithAnnotations(nil)))
+	assert.Equal(t, 60, getSLIExchangeDeviationErrorThreshold(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationErrorPercentageAnnotation: "",
+	})))
+	assert.Equal(t, 80, getSLIExchangeDeviationErrorThreshold(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationErrorPercentageAnnotation: "80",
+	})))
+	assert.Equal(t, 60, getSLIExchangeDeviationErrorThreshold(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationErrorPercentageAnnotation: "not-a-number",
+	})))
+}
+
+func TestGetSLIExchangeDeviationWarningThreshold(t *testing.T) {
+	t.Setenv(platform.SLIExchangeDeviationWarningPercentage, "30")
+
+	assert.Equal(t, 30, getSLIExchangeDeviationWarningThreshold(monitorWithAnnotations(nil)))
+	assert.Equal(t, 30, getSLIExchangeDeviationWarningThreshold(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationWarningPercentageAnnotation: "",
+	})))
+	assert.Equal(t, 45, getSLIExchangeDeviationWarningThreshold(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationWarningPercentageAnnotation: "45",
+	})))
+	assert.Equal(t, 30, getSLIExchangeDeviationWarningThreshold(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationWarningPercentageAnnotation: "not-a-number",
+	})))
+}

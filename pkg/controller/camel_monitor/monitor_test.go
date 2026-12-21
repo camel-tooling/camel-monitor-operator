@@ -66,6 +66,176 @@ func TestGetSLIExchangeSuccessRate(t *testing.T) {
 	assert.Equal(t, v1alpha1.SLIExchangeStatusSuccess, result.Status)
 }
 
+func TestGetSLIExchangeAverageDeviation(t *testing.T) {
+	t.Run("first sample initializes average without status", func(t *testing.T) {
+		app := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 100}}
+		target := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 200}}
+		interval := 1 * time.Minute
+
+		res := getSLIExchangeAverageDeviation(app, target, nil, &interval, 50, 25)
+		require.NotNil(t, res)
+		assert.Equal(t, "100.00", res.CurrentTPM)
+		assert.Equal(t, "100.00", res.AverageTPM)
+		assert.Empty(t, res.DeviationPercentage)
+		assert.Equal(t, 1, res.SamplesCount)
+		assert.Empty(t, res.Status)
+	})
+
+	t.Run("normalizes 5 minute interval to per-minute TPM", func(t *testing.T) {
+		app := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}}
+		target := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 500}}
+		interval := 5 * time.Minute
+
+		res := getSLIExchangeAverageDeviation(app, target, nil, &interval, 50, 25)
+		require.NotNil(t, res)
+		assert.Equal(t, "100.00", res.CurrentTPM)
+		assert.Equal(t, "100.00", res.AverageTPM)
+	})
+
+	t.Run("normalizes 30 second interval to per-minute TPM", func(t *testing.T) {
+		app := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}}
+		target := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 50}}
+		interval := 30 * time.Second
+
+		res := getSLIExchangeAverageDeviation(app, target, nil, &interval, 50, 25)
+		require.NotNil(t, res)
+		assert.Equal(t, "100.00", res.CurrentTPM)
+		assert.Equal(t, "100.00", res.AverageTPM)
+	})
+
+	t.Run("warmup suppresses status until minimum samples reached", func(t *testing.T) {
+		prev := &v1alpha1.SLIExchangeAverageDeviation{
+			AverageTPM:   "100.00",
+			SamplesCount: 3,
+		}
+		app := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 100}}
+		target := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 300}}
+		interval := 1 * time.Minute
+
+		res := getSLIExchangeAverageDeviation(app, target, prev, &interval, 50, 25)
+		require.NotNil(t, res)
+		assert.Equal(t, "200.00", res.CurrentTPM)
+		assert.Equal(t, "120.00", res.AverageTPM)
+		assert.Equal(t, "100.00", res.DeviationPercentage)
+		assert.Equal(t, 4, res.SamplesCount)
+		assert.Empty(t, res.Status)
+	})
+
+	t.Run("evaluates success, warning, and error for spikes and drops after warmup", func(t *testing.T) {
+		prev := &v1alpha1.SLIExchangeAverageDeviation{
+			AverageTPM:   "100.00",
+			SamplesCount: 5,
+		}
+		interval := 1 * time.Minute
+
+		// +10% -> Success
+		res := getSLIExchangeAverageDeviation(
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}},
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 110}},
+			prev, &interval, 50, 25,
+		)
+		assert.Equal(t, "10.00", res.DeviationPercentage)
+		assert.Equal(t, v1alpha1.SLIExchangeAverageDeviationStatusSuccess, res.Status)
+
+		// +35% spike -> Warning
+		res = getSLIExchangeAverageDeviation(
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}},
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 135}},
+			prev, &interval, 50, 25,
+		)
+		assert.Equal(t, "35.00", res.DeviationPercentage)
+		assert.Equal(t, v1alpha1.SLIExchangeAverageDeviationStatusWarning, res.Status)
+
+		// +60% spike -> Error
+		res = getSLIExchangeAverageDeviation(
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}},
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 160}},
+			prev, &interval, 50, 25,
+		)
+		assert.Equal(t, "60.00", res.DeviationPercentage)
+		assert.Equal(t, v1alpha1.SLIExchangeAverageDeviationStatusError, res.Status)
+
+		// -35% drop -> Warning
+		res = getSLIExchangeAverageDeviation(
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}},
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 65}},
+			prev, &interval, 50, 25,
+		)
+		assert.Equal(t, "-35.00", res.DeviationPercentage)
+		assert.Equal(t, v1alpha1.SLIExchangeAverageDeviationStatusWarning, res.Status)
+
+		// -60% drop -> Error
+		res = getSLIExchangeAverageDeviation(
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}},
+			v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 40}},
+			prev, &interval, 50, 25,
+		)
+		assert.Equal(t, "-60.00", res.DeviationPercentage)
+		assert.Equal(t, v1alpha1.SLIExchangeAverageDeviationStatusError, res.Status)
+	})
+
+	t.Run("preserves previous baseline on negative delta (pod restart)", func(t *testing.T) {
+		prev := &v1alpha1.SLIExchangeAverageDeviation{
+			CurrentTPM:   "100.00",
+			AverageTPM:   "100.00",
+			SamplesCount: 6,
+			Status:       v1alpha1.SLIExchangeAverageDeviationStatusSuccess,
+		}
+		app := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 500}}
+		target := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 10}}
+		interval := 1 * time.Minute
+
+		res := getSLIExchangeAverageDeviation(app, target, prev, &interval, 50, 25)
+		require.NotNil(t, res)
+		assert.Equal(t, prev.AverageTPM, res.AverageTPM)
+		assert.Equal(t, prev.SamplesCount, res.SamplesCount)
+		assert.Equal(t, prev.Status, res.Status)
+	})
+
+	t.Run("handles idle app with zero average without division by zero", func(t *testing.T) {
+		prev := &v1alpha1.SLIExchangeAverageDeviation{
+			CurrentTPM:   "0.00",
+			AverageTPM:   "0.00",
+			SamplesCount: 6,
+		}
+		app := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}}
+		target := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}}
+		interval := 1 * time.Minute
+
+		res := getSLIExchangeAverageDeviation(app, target, prev, &interval, 50, 25)
+		require.NotNil(t, res)
+		assert.Equal(t, "0.00", res.CurrentTPM)
+		assert.Equal(t, "0.00", res.AverageTPM)
+		assert.Empty(t, res.DeviationPercentage)
+		assert.Empty(t, res.Status)
+	})
+
+	t.Run("preserves previous baseline on zero or nil interval", func(t *testing.T) {
+		prev := &v1alpha1.SLIExchangeAverageDeviation{
+			AverageTPM:   "100.00",
+			SamplesCount: 5,
+		}
+		app := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 0}}
+		target := v1alpha1.RuntimeInfo{Exchange: &v1alpha1.ExchangeInfo{Total: 50}}
+		zero := time.Duration(0)
+
+		assert.Equal(t, prev, getSLIExchangeAverageDeviation(app, target, prev, nil, 50, 25))
+		assert.Equal(t, prev, getSLIExchangeAverageDeviation(app, target, prev, &zero, 50, 25))
+	})
+}
+
+func TestGetSamplingInterval(t *testing.T) {
+	fallback := 60 * time.Second
+	assert.Equal(t, fallback, getSamplingInterval(nil, fallback))
+
+	past := metav1.NewTime(time.Now().Add(-2 * time.Minute))
+	elapsed := getSamplingInterval(&past, fallback)
+	assert.GreaterOrEqual(t, elapsed, 2*time.Minute)
+
+	future := metav1.NewTime(time.Now().Add(2 * time.Minute))
+	assert.Equal(t, fallback, getSamplingInterval(&future, fallback))
+}
+
 func TestGetSummary(t *testing.T) {
 	now := metav1.NewTime(time.Now())
 	later := metav1.NewTime(time.Now().Add(1 * time.Minute))
