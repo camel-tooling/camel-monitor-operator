@@ -129,15 +129,18 @@ func (action *monitorAction) Handle(ctx context.Context, cmon *v1alpha1.CamelMon
 			targetApp.Status.SuccessRate = getSLIExchangeSuccessRate(*appRuntimeInfo, *targetRuntimeSummary, &pollingInterval, sliErrPerc, sliWarnPerc)
 
 			samplingInterval := getSamplingInterval(cmon.Status.LastMonitoredTime, pollingInterval)
-			sliDevErrPerc := getSLIExchangeDeviationErrorThreshold(targetApp)
-			sliDevWarnPerc := getSLIExchangeDeviationWarningThreshold(targetApp)
+			sliDevCfg := sliDeviationConfig{
+				errPerc:          getSLIExchangeDeviationErrorThreshold(targetApp),
+				warnPerc:         getSLIExchangeDeviationWarningThreshold(targetApp),
+				emaAlpha:         getSLIExchangeDeviationEMAAlpha(targetApp),
+				minWarmupSamples: getSLIExchangeDeviationMinWarmupSamples(targetApp),
+			}
 			targetApp.Status.AverageDeviation = getSLIExchangeAverageDeviation(
 				*appRuntimeInfo,
 				*targetRuntimeSummary,
 				cmon.Status.AverageDeviation,
 				&samplingInterval,
-				sliDevErrPerc,
-				sliDevWarnPerc,
+				sliDevCfg,
 			)
 		}
 
@@ -361,12 +364,12 @@ func getSLIExchangeSuccessRate(app, target v1alpha1.RuntimeInfo, pollingInteval 
 	return &sliExchangeSuccessRate
 }
 
-const (
-	// sliDeviationEMAAlpha is the smoothing factor for the exponential moving average of TPM.
-	sliDeviationEMAAlpha = 0.2
-	// sliDeviationMinWarmupSamples is the minimum number of samples required before evaluating Warning/Error status.
-	sliDeviationMinWarmupSamples = 5
-)
+type sliDeviationConfig struct {
+	errPerc          int
+	warnPerc         int
+	emaAlpha         float64
+	minWarmupSamples int
+}
 
 // getSamplingInterval returns the real time elapsed since the last monitoring cycle, so that the TPM stays correct
 // even when a cycle is delayed (shuffle, operator restart). It falls back to the polling interval when unknown.
@@ -388,7 +391,7 @@ func getSLIExchangeAverageDeviation(
 	app, target v1alpha1.RuntimeInfo,
 	prev *v1alpha1.SLIExchangeAverageDeviation,
 	samplingInterval *time.Duration,
-	sliErrPerc, sliWarnPerc int,
+	cfg sliDeviationConfig,
 ) *v1alpha1.SLIExchangeAverageDeviation {
 	if samplingInterval == nil || *samplingInterval <= 0 {
 		return prev.DeepCopy()
@@ -418,7 +421,7 @@ func getSLIExchangeAverageDeviation(
 	newAverageTPM := currentTPM
 
 	if prevSamples > 0 {
-		newAverageTPM = sliDeviationEMAAlpha*currentTPM + (1-sliDeviationEMAAlpha)*prevAverageTPM
+		newAverageTPM = cfg.emaAlpha*currentTPM + (1-cfg.emaAlpha)*prevAverageTPM
 	}
 
 	samplesCount := prevSamples + 1
@@ -436,11 +439,11 @@ func getSLIExchangeAverageDeviation(
 		absDeviation := math.Abs(deviation)
 		result.DeviationPercentage = strconv.FormatFloat(deviation, 'f', 2, 64)
 
-		if samplesCount >= sliDeviationMinWarmupSamples {
+		if samplesCount >= cfg.minWarmupSamples {
 			switch {
-			case absDeviation > float64(sliErrPerc):
+			case absDeviation > float64(cfg.errPerc):
 				result.Status = v1alpha1.SLIExchangeAverageDeviationStatusError
-			case absDeviation > float64(sliWarnPerc):
+			case absDeviation > float64(cfg.warnPerc):
 				result.Status = v1alpha1.SLIExchangeAverageDeviationStatusWarning
 			default:
 				result.Status = v1alpha1.SLIExchangeAverageDeviationStatusSuccess
