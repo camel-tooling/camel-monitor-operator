@@ -52,6 +52,9 @@ type CamelMonitorStatusApplyConfiguration struct {
 	// SuccessRate reports the Service Level Indicator (SLI) for Camel exchange success rate computed over the latest polling interval.
 	// Check Status ("Success", "Warning", "Error") and SamplingIntervalFailed to detect recent message processing regressions.
 	SuccessRate *SLIExchangeSuccessRateApplyConfiguration `json:"sliExchangeSuccessRate,omitempty"`
+	// AverageDeviation reports the Service Level Indicator (SLI) for Camel exchange throughput (exchanges per minute)
+	// deviation compared against the application's running average TPM.
+	AverageDeviation *SLIExchangeAverageDeviationApplyConfiguration `json:"sliExchangeAverageDeviation,omitempty"`
 	// Conditions provide structured diagnostic signals for the application:
 	// - "Healthy": True when all Pods report runtime health "UP"; False if any Pod is not ready or failed health checks;
 	// Unknown if no active Pod exists.
@@ -124,6 +127,14 @@ func (b *CamelMonitorStatusApplyConfiguration) WithRuntimeSummary(value *Runtime
 // If called multiple times, the SuccessRate field is set to the value of the last call.
 func (b *CamelMonitorStatusApplyConfiguration) WithSuccessRate(value *SLIExchangeSuccessRateApplyConfiguration) *CamelMonitorStatusApplyConfiguration {
 	b.SuccessRate = value
+	return b
+}
+
+// WithAverageDeviation sets the AverageDeviation field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the AverageDeviation field is set to the value of the last call.
+func (b *CamelMonitorStatusApplyConfiguration) WithAverageDeviation(value *SLIExchangeAverageDeviationApplyConfiguration) *CamelMonitorStatusApplyConfiguration {
+	b.AverageDeviation = value
 	return b
 }
 

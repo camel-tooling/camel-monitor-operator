@@ -77,6 +77,12 @@ const (
 	// MonitorSLIExchangeWarningPercentageAnnotation is used to instruct a given application warning percentage SLI Exchange.
 	// The status is Warning when the failure rate is above this value (and not above the error percentage).
 	MonitorSLIExchangeWarningPercentageAnnotation = camelPrefix + "/sli-exchange-warning-percentage"
+	// MonitorSLIExchangeDeviationErrorPercentageAnnotation is used to instruct a given application error percentage for SLI Exchange average deviation.
+	// The status is Error when the absolute TPM deviation percentage is above this value.
+	MonitorSLIExchangeDeviationErrorPercentageAnnotation = camelPrefix + "/sli-exchange-deviation-error-percentage"
+	// MonitorSLIExchangeDeviationWarningPercentageAnnotation is used to instruct a given application warning percentage for SLI Exchange average deviation.
+	// The status is Warning when the absolute TPM deviation percentage is above this value (and not above the error percentage).
+	MonitorSLIExchangeDeviationWarningPercentageAnnotation = camelPrefix + "/sli-exchange-deviation-warning-percentage"
 )
 
 // PressureConditionTypes returns the condition types aggregated into the ConditionTypePressure condition.
