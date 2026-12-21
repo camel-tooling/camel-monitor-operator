@@ -19,6 +19,8 @@ name: install
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # This suite of test may require higher privileges
+  E2E_SKIP_ROLE_PRIVILEGE: true
 
 on:
   pull_request:
