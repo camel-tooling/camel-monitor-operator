@@ -27,9 +27,11 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/camel-tooling/camel-monitor-operator/e2e/support/roles"
 	"github.com/camel-tooling/camel-monitor-operator/pkg/apis/camel/v1alpha1"
 	"github.com/camel-tooling/camel-monitor-operator/pkg/client"
 	"github.com/google/uuid"
@@ -62,6 +64,8 @@ var (
 	TestTimeoutShort  = 1 * time.Minute
 	TestTimeoutMedium = 3 * time.Minute
 	TestTimeoutLong   = 5 * time.Minute
+
+	once sync.Once
 )
 
 func init() {
@@ -72,9 +76,35 @@ func init() {
 	logf.SetLogger(zap.New(zap.UseDevMode(true)))
 }
 
+func getRoler(t *testing.T) roles.KubeRoler {
+	if strings.ToLower(os.Getenv("E2E_SKIP_ROLE_PRIVILEGE")) == "true" {
+		once.Do(func() {
+			t.Log("Running suite of test with Role privileges disabled! Remove E2E_SKIP_ROLE_PRIVILEGE env var to run with proper privileges.")
+		})
+
+		return roles.NewNoRoler(t)
+	}
+	return roles.NewMinikubeRoler(t)
+}
+
+// WithNewTestNamespace creates a new namespace and provide the required configuration in that namespace
+// for the test to be executed. Important to notice is that the test will be executed with lower privileges
+// in order to prove the real grants required to a final user to perform the expected tasks.
+//
+// For CamelMonitors it should be enough to have read-only privileges.
+//
+// The func is in charge to leave the cluster in the same status as it was provided (unless an uncontrolled failure happens).
 func WithNewTestNamespace(t *testing.T, doRun func(context.Context, *gomega.WithT, string)) {
+	// At the end of the process we'll revert the cluster user role how we found it
+	roler := getRoler(t)
+	defer roler.SwitchPrevious()
+
+	// Namespace creation requires higher privileges
+	roler.SwitchAdmin()
 	ns := NewTestNamespace(t, testContext)
 	fmt.Println("Created namespace", ns.GetName())
+	// We must also provide the expected roles for the testing user (developer)
+	roler.InstallRoles(ns.GetName())
 
 	if os.Getenv("E2E_IMAGE_PULL_SECRET_NAMESPACE") != "" && os.Getenv("E2E_IMAGE_PULL_SECRET_NAME") != "" {
 		preparePullSecret(t, testContext,
@@ -82,9 +112,12 @@ func WithNewTestNamespace(t *testing.T, doRun func(context.Context, *gomega.With
 			ns.GetName(),
 		)
 	}
-	defer deleteTestNamespace(t, testContext, ns)
+	defer deleteTestNamespace(t, testContext, ns, roler)
 
-	invokeUserTestCode(t, testContext, ns.GetName(), doRun)
+	// This section does not require admin privileges. If it fails for privileges reasons, then
+	// we need to understand why. Raising privileges here may pose a security problem.
+	roler.SwitchDeveloper()
+	invokeUserTestCode(t, testContext, ns.GetName(), roler, doRun)
 }
 
 func NewTestNamespace(t *testing.T, ctx context.Context) ctrl.Object {
@@ -116,20 +149,24 @@ func testNamespaceExists(t *testing.T, ctx context.Context, ns string) (bool, er
 	return true, nil
 }
 
-func deleteTestNamespace(t *testing.T, ctx context.Context, ns ctrl.Object) {
+func deleteTestNamespace(t *testing.T, ctx context.Context, ns ctrl.Object, roler roles.KubeRoler) {
+	roler.SwitchAdmin()
+	defer roler.SwitchDeveloper()
+
 	if err := TestClient(t).CoreV1().Namespaces().Delete(ctx, ns.GetName(), metav1.DeleteOptions{}); err != nil {
 		t.Logf("Warning: cannot delete test namespace %q", ns.GetName())
 	}
 }
 
-func invokeUserTestCode(t *testing.T, ctx context.Context, ns string, doRun func(context.Context, *gomega.WithT, string)) {
+func invokeUserTestCode(t *testing.T, ctx context.Context, ns string, roler roles.KubeRoler,
+	doRun func(context.Context, *gomega.WithT, string)) {
 	defer func() {
+		roler.SwitchAdmin()
+		defer roler.SwitchDeveloper()
 		if t.Failed() {
 			DumpNamespace(t, ctx, ns)
 			// Also dump the operator namespace in case it's common
-			DumpNamespace(t, ctx, "camel-monitor")
-			DumpNamespace(t, ctx, "camel-k")
-			DumpNamespace(t, ctx, "operators")
+			DumpNamespace(t, ctx, "camel")
 		}
 	}()
 
@@ -163,6 +200,7 @@ func NewNamedTestNamespace(t *testing.T, ctx context.Context, name string) ctrl.
 	if _, err := TestClient(t).CoreV1().Namespaces().Create(ctx, namespace, metav1.CreateOptions{}); err != nil {
 		failTest(t, err)
 	}
+
 	return namespace
 }
 

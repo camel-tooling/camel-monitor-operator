@@ -44,3 +44,34 @@ runs:
     run: |
       eval $(minikube -p minikube docker-env)
       NOTEST=true make images
+
+  # This is used to create a developer profile.
+  # This profile will be used by test to run test with non-admin privileges.
+  - id: developer-auth-settings
+    name: create a developer user
+    shell: bash
+    run: |
+      openssl genrsa -out developer.key 2048
+      openssl req -new -key developer.key \
+        -out developer.csr \
+        -subj "/CN=developer"
+
+      minikube ssh -- cat /var/lib/minikube/certs/ca.crt > ca.crt
+      minikube ssh -- sudo cat /var/lib/minikube/certs/ca.key > ca.key
+
+      openssl x509 -req \
+        -in developer.csr \
+        -CA ca.crt \
+        -CAkey ca.key \
+        -CAcreateserial \
+        -out developer.crt \
+        -days 2
+
+      kubectl config set-credentials developer \
+        --client-certificate=developer.crt \
+        --client-key=developer.key \
+        --embed-certs=true
+
+      kubectl config set-context developer \
+        --cluster=minikube \
+        --user=developer
