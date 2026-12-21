@@ -105,3 +105,42 @@ func TestGetSLIExchangeDeviationWarningThreshold(t *testing.T) {
 		v1alpha1.MonitorSLIExchangeDeviationWarningPercentageAnnotation: "not-a-number",
 	})))
 }
+
+func TestGetSLIExchangeDeviationEMAAlpha(t *testing.T) {
+	t.Setenv(platform.SLIExchangeDeviationEMAAlpha, "0.3")
+
+	assert.InDelta(t, 0.3, getSLIExchangeDeviationEMAAlpha(monitorWithAnnotations(nil)), 0.0001)
+	assert.InDelta(t, 0.3, getSLIExchangeDeviationEMAAlpha(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationEMAAlphaAnnotation: "",
+	})), 0.0001)
+	assert.InDelta(t, 0.5, getSLIExchangeDeviationEMAAlpha(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationEMAAlphaAnnotation: "0.5",
+	})), 0.0001)
+	assert.InDelta(t, 0.3, getSLIExchangeDeviationEMAAlpha(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationEMAAlphaAnnotation: "0",
+	})), 0.0001)
+	assert.InDelta(t, 0.3, getSLIExchangeDeviationEMAAlpha(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationEMAAlphaAnnotation: "1.5",
+	})), 0.0001)
+	assert.InDelta(t, 0.3, getSLIExchangeDeviationEMAAlpha(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationEMAAlphaAnnotation: "not-a-number",
+	})), 0.0001)
+}
+
+func TestGetSLIExchangeDeviationMinWarmupSamples(t *testing.T) {
+	t.Setenv(platform.SLIExchangeDeviationMinWarmupSamples, "8")
+
+	assert.Equal(t, 8, getSLIExchangeDeviationMinWarmupSamples(monitorWithAnnotations(nil)))
+	assert.Equal(t, 8, getSLIExchangeDeviationMinWarmupSamples(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationMinWarmupSamplesAnnotation: "",
+	})))
+	assert.Equal(t, 3, getSLIExchangeDeviationMinWarmupSamples(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationMinWarmupSamplesAnnotation: "3",
+	})))
+	assert.Equal(t, 8, getSLIExchangeDeviationMinWarmupSamples(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationMinWarmupSamplesAnnotation: "0",
+	})))
+	assert.Equal(t, 8, getSLIExchangeDeviationMinWarmupSamples(monitorWithAnnotations(map[string]string{
+		v1alpha1.MonitorSLIExchangeDeviationMinWarmupSamplesAnnotation: "not-a-number",
+	})))
+}

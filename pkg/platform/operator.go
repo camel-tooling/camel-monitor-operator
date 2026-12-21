@@ -61,6 +61,10 @@ const (
 	defaultSLIExchangeDeviationErrorPercentage           = 50
 	SLIExchangeDeviationWarningPercentage                = "SLI_DEVIATION_WARN_PERCENTAGE"
 	defaultSLIExchangeDeviationWarningPercentage         = 25
+	SLIExchangeDeviationEMAAlpha                         = "SLI_DEVIATION_EMA_ALPHA"
+	defaultSLIExchangeDeviationEMAAlpha                  = 0.2
+	SLIExchangeDeviationMinWarmupSamples                 = "SLI_DEVIATION_MIN_WARMUP_SAMPLES"
+	defaultSLIExchangeDeviationMinWarmupSamples          = 5
 	CamelMonitorObservabilityHealthPorts                 = "OBSERVABILITY_HEALTH_PORTS"
 	CamelMonitorObservabilityMetricsPorts                = "OBSERVABILITY_METRICS_PORTS"
 	CamelMonitorObservabilityMetrics                     = "OBSERVABILITY_METRICS_ENDPOINTS"
@@ -220,6 +224,21 @@ func getOperatorEnvAsFloat32(envVar, envVarDescription string, defaultValue floa
 	return defaultValue
 }
 
+// getOperatorEnvAsFloat64 returns a generic operator environment variable as a float64. It fallbacks to default value if the env var is missing.
+func getOperatorEnvAsFloat64(envVar, envVarDescription string, defaultValue float64) float64 {
+	if envVarVal, envSet := os.LookupEnv(envVar); envSet && envVarVal != "" {
+		v, err := strconv.ParseFloat(envVarVal, 64)
+		if err == nil {
+			return v
+		}
+
+		log.Errorf(err, "could not properly parse Operator env var %s, "+
+			"fallback to default value %f", envVarDescription, defaultValue)
+	}
+
+	return defaultValue
+}
+
 // GetClientQPS returns the QPS used by the operator Kubernetes client-side throttling. It fallbacks to default value.
 func GetClientQPS() float32 {
 	return getOperatorEnvAsFloat32(clientQPSEnvVariable, "client QPS", defaultClientQPS)
@@ -316,6 +335,32 @@ func GetSLIExchangeDeviationErrorThreshold() int {
 // GetSLIExchangeDeviationWarningThreshold returns the SLI Exchange average deviation warning threshold configuration. It fallbacks to default value.
 func GetSLIExchangeDeviationWarningThreshold() int {
 	return getOperatorEnvAsInt(SLIExchangeDeviationWarningPercentage, "SLI exchange deviation warning threshold", defaultSLIExchangeDeviationWarningPercentage)
+}
+
+// GetSLIExchangeDeviationEMAAlpha returns the EMA smoothing factor for SLI Exchange average deviation.
+// Valid values are in (0, 1]; invalid or out-of-range values fallback to the default value.
+func GetSLIExchangeDeviationEMAAlpha() float64 {
+	alpha := getOperatorEnvAsFloat64(SLIExchangeDeviationEMAAlpha, "SLI exchange deviation EMA alpha", defaultSLIExchangeDeviationEMAAlpha)
+	if alpha <= 0 || alpha > 1 {
+		log.Errorf(errors.New("value out of range"), "SLI exchange deviation EMA alpha must be in (0, 1], fallback to default value %f", defaultSLIExchangeDeviationEMAAlpha)
+
+		return defaultSLIExchangeDeviationEMAAlpha
+	}
+
+	return alpha
+}
+
+// GetSLIExchangeDeviationMinWarmupSamples returns the minimum number of samples required before evaluating SLI Exchange average deviation status.
+// Values lower than 1 fallback to the default value.
+func GetSLIExchangeDeviationMinWarmupSamples() int {
+	samples := getOperatorEnvAsInt(SLIExchangeDeviationMinWarmupSamples, "SLI exchange deviation min warmup samples", defaultSLIExchangeDeviationMinWarmupSamples)
+	if samples < 1 {
+		log.Errorf(errors.New("value out of range"), "SLI exchange deviation min warmup samples must be >= 1, fallback to default value %d", defaultSLIExchangeDeviationMinWarmupSamples)
+
+		return defaultSLIExchangeDeviationMinWarmupSamples
+	}
+
+	return samples
 }
 
 // GetCheckVersionUpgrade returns the variable controlling the feature checking if a new Camel version is available.

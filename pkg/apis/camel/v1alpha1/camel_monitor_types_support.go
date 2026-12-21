@@ -83,6 +83,10 @@ const (
 	// MonitorSLIExchangeDeviationWarningPercentageAnnotation is used to instruct a given application warning percentage for SLI Exchange average deviation.
 	// The status is Warning when the absolute TPM deviation percentage is above this value (and not above the error percentage).
 	MonitorSLIExchangeDeviationWarningPercentageAnnotation = camelPrefix + "/sli-exchange-deviation-warning-percentage"
+	// MonitorSLIExchangeDeviationEMAAlphaAnnotation is used to instruct a given application EMA smoothing factor (in (0, 1]) for SLI Exchange average deviation.
+	MonitorSLIExchangeDeviationEMAAlphaAnnotation = camelPrefix + "/sli-exchange-deviation-ema-alpha"
+	// MonitorSLIExchangeDeviationMinWarmupSamplesAnnotation is used to instruct a given application minimum warmup samples (>= 1) before evaluating SLI Exchange average deviation status.
+	MonitorSLIExchangeDeviationMinWarmupSamplesAnnotation = camelPrefix + "/sli-exchange-deviation-min-warmup-samples"
 )
 
 // PressureConditionTypes returns the condition types aggregated into the ConditionTypePressure condition.

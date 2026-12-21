@@ -159,6 +159,11 @@ func testVerifyDeployment(t *testing.T, image string) {
 					"Replicas":       PointTo(Equal(int32(1))),
 					"RuntimeSummary": runtimeSummaryWithExchanges(),
 					"SuccessRate":    Not(BeNil()),
+					"AverageDeviation": PointTo(MatchFields(IgnoreExtras, Fields{
+						"CurrentTPM":   Not(BeEmpty()),
+						"AverageTPM":   Not(BeEmpty()),
+						"SamplesCount": BeNumerically(">=", 1),
+					})),
 					"Conditions": And(
 						ContainElement(
 							MatchFields(IgnoreExtras, Fields{
@@ -186,10 +191,11 @@ func testVerifyDeployment(t *testing.T, image string) {
 				CamelMonitorStatus(t, ctx, ns, "camel-sample"),
 			).Should(
 				MatchFields(IgnoreExtras, Fields{
-					"Phase":          Equal(v1alpha1.CamelMonitorPhaseRunning),
-					"Replicas":       PointTo(Equal(int32(2))),
-					"RuntimeSummary": runtimeSummaryWithExchanges(),
-					"SuccessRate":    Not(BeNil()),
+					"Phase":            Equal(v1alpha1.CamelMonitorPhaseRunning),
+					"Replicas":         PointTo(Equal(int32(2))),
+					"RuntimeSummary":   runtimeSummaryWithExchanges(),
+					"SuccessRate":      Not(BeNil()),
+					"AverageDeviation": Not(BeNil()),
 				}),
 			)
 			// Scale to 0
@@ -203,10 +209,11 @@ func testVerifyDeployment(t *testing.T, image string) {
 				CamelMonitorStatus(t, ctx, ns, "camel-sample"),
 			).Should(
 				MatchFields(IgnoreExtras, Fields{
-					"Phase":          Equal(v1alpha1.CamelMonitorPhasePaused),
-					"Replicas":       PointTo(Equal(int32(0))),
-					"RuntimeSummary": runtimeSummaryWithExchanges(),
-					"SuccessRate":    BeNil(),
+					"Phase":            Equal(v1alpha1.CamelMonitorPhasePaused),
+					"Replicas":         PointTo(Equal(int32(0))),
+					"RuntimeSummary":   runtimeSummaryWithExchanges(),
+					"SuccessRate":      BeNil(),
+					"AverageDeviation": Not(BeNil()),
 				}),
 			)
 			// Delete deployment
