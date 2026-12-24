@@ -21,9 +21,10 @@
 # and move into a normal test once it is possible for the operator-sdk to test local bundles
 name: Nightly OLM test
 
-
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # This suite of test may require higher privileges
+  E2E_SKIP_ROLE_PRIVILEGE: true
 
 on:
   schedule:
