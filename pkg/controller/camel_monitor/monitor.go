@@ -160,6 +160,8 @@ func (action *monitorAction) Handle(ctx context.Context, cmon *v1alpha1.CamelMon
 	// there is no Pod, as the application can scale up at any point and they are evaluated again.
 	action.removeDisabledFeaturesConditions(&targetApp.Status)
 
+	setTrafficBalancedCondition(cmon.Status.Pods, pods, targetApp)
+
 	nonManagedApp.SetMonitoringCondition(cmon, targetApp, pods)
 
 	targetApp.Status.LastMonitoredTime = new(metav1.Now())

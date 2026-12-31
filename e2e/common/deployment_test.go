@@ -177,6 +177,11 @@ func testVerifyDeployment(t *testing.T, image string) {
 								"Status": Equal(metav1.ConditionTrue),
 							}),
 						),
+						Not(ContainElement(
+							MatchFields(IgnoreExtras, Fields{
+								"Type": Equal(v1alpha1.ConditionTypeTrafficBalanced),
+							}),
+						)),
 					),
 				}),
 			)
@@ -196,6 +201,11 @@ func testVerifyDeployment(t *testing.T, image string) {
 					"RuntimeSummary":   runtimeSummaryWithExchanges(),
 					"SuccessRate":      Not(BeNil()),
 					"AverageDeviation": Not(BeNil()),
+					"Conditions": ContainElement(
+						MatchFields(IgnoreExtras, Fields{
+							"Type": Equal(v1alpha1.ConditionTypeTrafficBalanced),
+						}),
+					),
 				}),
 			)
 			// Scale to 0
@@ -214,6 +224,11 @@ func testVerifyDeployment(t *testing.T, image string) {
 					"RuntimeSummary":   runtimeSummaryWithExchanges(),
 					"SuccessRate":      BeNil(),
 					"AverageDeviation": Not(BeNil()),
+					"Conditions": Not(ContainElement(
+						MatchFields(IgnoreExtras, Fields{
+							"Type": Equal(v1alpha1.ConditionTypeTrafficBalanced),
+						}),
+					)),
 				}),
 			)
 			// Delete deployment

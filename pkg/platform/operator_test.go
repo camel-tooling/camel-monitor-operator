@@ -374,3 +374,25 @@ func TestIsNamespaceConfigurationEnabled(t *testing.T) {
 		assert.False(t, IsNamespaceConfigurationEnabled())
 	})
 }
+
+func TestGetSLITrafficBalanceMaxDeviationThreshold(t *testing.T) {
+	t.Run("default value", func(t *testing.T) {
+		t.Setenv(SLITrafficBalanceMaxDeviationPercentage, "")
+		assert.Equal(t, defaultSLITrafficBalanceMaxDeviationPercentage, GetSLITrafficBalanceMaxDeviationThreshold())
+	})
+
+	t.Run("valid env value", func(t *testing.T) {
+		t.Setenv(SLITrafficBalanceMaxDeviationPercentage, "30")
+		assert.Equal(t, 30, GetSLITrafficBalanceMaxDeviationThreshold())
+	})
+
+	t.Run("zero is valid", func(t *testing.T) {
+		t.Setenv(SLITrafficBalanceMaxDeviationPercentage, "0")
+		assert.Equal(t, 0, GetSLITrafficBalanceMaxDeviationThreshold())
+	})
+
+	t.Run("negative falls back to default", func(t *testing.T) {
+		t.Setenv(SLITrafficBalanceMaxDeviationPercentage, "-10")
+		assert.Equal(t, defaultSLITrafficBalanceMaxDeviationPercentage, GetSLITrafficBalanceMaxDeviationThreshold())
+	})
+}

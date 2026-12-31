@@ -51,31 +51,33 @@ const (
 
 	CamelMonitorLabelSelector = "LABEL_SELECTOR"
 
-	CamelMonitorPollIntervalSeconds                      = "POLL_INTERVAL_SECONDS"
-	DefaultPollingIntervalSeconds                        = 60
-	SLIExchangeErrorPercentage                           = "SLI_ERR_PERCENTAGE"
-	defaultSLIExchangeErrorPercentage                    = 10
-	SLIExchangeWarningPercentage                         = "SLI_WARN_PERCENTAGE"
-	defaultSLIExchangeWarningPercentage                  = 5
-	SLIExchangeDeviationErrorPercentage                  = "SLI_DEVIATION_ERR_PERCENTAGE"
-	defaultSLIExchangeDeviationErrorPercentage           = 50
-	SLIExchangeDeviationWarningPercentage                = "SLI_DEVIATION_WARN_PERCENTAGE"
-	defaultSLIExchangeDeviationWarningPercentage         = 25
-	SLIExchangeDeviationEMAAlpha                         = "SLI_DEVIATION_EMA_ALPHA"
-	defaultSLIExchangeDeviationEMAAlpha                  = 0.2
-	SLIExchangeDeviationMinWarmupSamples                 = "SLI_DEVIATION_MIN_WARMUP_SAMPLES"
-	defaultSLIExchangeDeviationMinWarmupSamples          = 5
-	CamelMonitorObservabilityHealthPorts                 = "OBSERVABILITY_HEALTH_PORTS"
-	CamelMonitorObservabilityMetricsPorts                = "OBSERVABILITY_METRICS_PORTS"
-	CamelMonitorObservabilityMetrics                     = "OBSERVABILITY_METRICS_ENDPOINTS"
-	CamelMonitorObservabilityHealth                      = "OBSERVABILITY_HEALTH_ENDPOINTS"
-	defaultGrafanaDatasource                             = "prometheus"
-	defaultMaxIdleSec                            int     = 60
-	defaultClientQPS                             float32 = 20
-	defaultClientBurst                           int     = 200
-	defaultMaxConcurrentReconciles               int     = 1
-	defaultMaxConcurrentPodInspections           int     = 5
-	defaultPollingShufflePercent                 int     = 0
+	CamelMonitorPollIntervalSeconds                        = "POLL_INTERVAL_SECONDS"
+	DefaultPollingIntervalSeconds                          = 60
+	SLIExchangeErrorPercentage                             = "SLI_ERR_PERCENTAGE"
+	defaultSLIExchangeErrorPercentage                      = 10
+	SLIExchangeWarningPercentage                           = "SLI_WARN_PERCENTAGE"
+	defaultSLIExchangeWarningPercentage                    = 5
+	SLIExchangeDeviationErrorPercentage                    = "SLI_DEVIATION_ERR_PERCENTAGE"
+	defaultSLIExchangeDeviationErrorPercentage             = 50
+	SLIExchangeDeviationWarningPercentage                  = "SLI_DEVIATION_WARN_PERCENTAGE"
+	defaultSLIExchangeDeviationWarningPercentage           = 25
+	SLIExchangeDeviationEMAAlpha                           = "SLI_DEVIATION_EMA_ALPHA"
+	defaultSLIExchangeDeviationEMAAlpha                    = 0.2
+	SLIExchangeDeviationMinWarmupSamples                   = "SLI_DEVIATION_MIN_WARMUP_SAMPLES"
+	defaultSLIExchangeDeviationMinWarmupSamples            = 5
+	SLITrafficBalanceMaxDeviationPercentage                = "SLI_TRAFFIC_BALANCE_MAX_DEVIATION_PERCENTAGE"
+	defaultSLITrafficBalanceMaxDeviationPercentage         = 20
+	CamelMonitorObservabilityHealthPorts                   = "OBSERVABILITY_HEALTH_PORTS"
+	CamelMonitorObservabilityMetricsPorts                  = "OBSERVABILITY_METRICS_PORTS"
+	CamelMonitorObservabilityMetrics                       = "OBSERVABILITY_METRICS_ENDPOINTS"
+	CamelMonitorObservabilityHealth                        = "OBSERVABILITY_HEALTH_ENDPOINTS"
+	defaultGrafanaDatasource                               = "prometheus"
+	defaultMaxIdleSec                              int     = 60
+	defaultClientQPS                               float32 = 20
+	defaultClientBurst                             int     = 200
+	defaultMaxConcurrentReconciles                 int     = 1
+	defaultMaxConcurrentPodInspections             int     = 5
+	defaultPollingShufflePercent                   int     = 0
 
 	OperatorLockName = "camel-monitor-lock"
 )
@@ -361,6 +363,19 @@ func GetSLIExchangeDeviationMinWarmupSamples() int {
 	}
 
 	return samples
+}
+
+// GetSLITrafficBalanceMaxDeviationThreshold returns the maximum allowed percentage deviation from the per-Pod mean
+// before TrafficBalanced is reported as False. Negative values fallback to the default value.
+func GetSLITrafficBalanceMaxDeviationThreshold() int {
+	threshold := getOperatorEnvAsInt(SLITrafficBalanceMaxDeviationPercentage, "SLI traffic balance max deviation threshold", defaultSLITrafficBalanceMaxDeviationPercentage)
+	if threshold < 0 {
+		log.Errorf(errors.New("value out of range"), "SLI traffic balance max deviation threshold must be >= 0, fallback to default value %d", defaultSLITrafficBalanceMaxDeviationPercentage)
+
+		return defaultSLITrafficBalanceMaxDeviationPercentage
+	}
+
+	return threshold
 }
 
 // GetCheckVersionUpgrade returns the variable controlling the feature checking if a new Camel version is available.
