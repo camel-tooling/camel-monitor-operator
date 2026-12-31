@@ -26,7 +26,7 @@ LOCALBIN := $(PROJECT_PATH)/bin
 VERSIONFILE := pkg/util/defaults/defaults.go
 VERSION ?= 1.1.0-SNAPSHOT
 LAST_RELEASED_IMAGE_NAME := camel-monitor-operator
-LAST_RELEASED_VERSION ?= 0.2.0
+LAST_RELEASED_VERSION ?= 1.0.0
 # Kubernetes tooling
 CONTROLLER_GEN_VERSION := v0.22.0
 CONTROLLER_GEN=$(GOBIN)/controller-gen

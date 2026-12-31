@@ -98,8 +98,7 @@ spec:
   maturity: alpha
   provider:
     name: Camel Tooling team
-  # to include after first release
-  # replaces: camel-monitor-operator.v0.3.0
+  replaces: camel-monitor-operator.v1.0.0
   selector:
     matchLabels:
       name: camel-monitor-operator
