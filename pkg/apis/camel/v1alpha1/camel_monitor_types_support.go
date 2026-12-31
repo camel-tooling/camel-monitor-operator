@@ -44,6 +44,8 @@ const (
 	ConditionTypePressure = "Pressure"
 	// ConditionTypeUpgradeAvailable reports whether a newer runtime version is available.
 	ConditionTypeUpgradeAvailable = "UpgradeAvailable"
+	// ConditionTypeTrafficBalanced reports whether exchange traffic is evenly balanced across application Pods.
+	ConditionTypeTrafficBalanced = "TrafficBalanced"
 	// ConditionTypeCronJobExecution reports the scheduling information of a CronJob application.
 	ConditionTypeCronJobExecution = "CronJobExecution"
 	// ConditionTypePrometheusPodMonitor reports the outcome of the Prometheus PodMonitor creation.
@@ -87,6 +89,8 @@ const (
 	MonitorSLIExchangeDeviationEMAAlphaAnnotation = camelPrefix + "/sli-exchange-deviation-ema-alpha"
 	// MonitorSLIExchangeDeviationMinWarmupSamplesAnnotation is used to instruct a given application minimum warmup samples (>= 1) before evaluating SLI Exchange average deviation status.
 	MonitorSLIExchangeDeviationMinWarmupSamplesAnnotation = camelPrefix + "/sli-exchange-deviation-min-warmup-samples"
+	// MonitorSLITrafficBalanceMaxDeviationPercentageAnnotation is used to instruct a given application max allowed percentage deviation from the per-Pod mean before reporting TrafficBalanced as False.
+	MonitorSLITrafficBalanceMaxDeviationPercentageAnnotation = camelPrefix + "/sli-traffic-balance-max-deviation-percentage"
 )
 
 // PressureConditionTypes returns the condition types aggregated into the ConditionTypePressure condition.
@@ -177,6 +181,7 @@ func ConfigAnnotations() []string {
 		MonitorObservabilityServicesHealthEndpoint,
 		MonitorSLIExchangeErrorPercentageAnnotation,
 		MonitorSLIExchangeWarningPercentageAnnotation,
+		MonitorSLITrafficBalanceMaxDeviationPercentageAnnotation,
 	}
 }
 

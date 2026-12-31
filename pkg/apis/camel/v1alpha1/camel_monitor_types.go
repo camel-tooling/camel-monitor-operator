@@ -105,6 +105,7 @@ type CamelMonitorStatus struct {
 	// - "Pressure": True when any of MemoryPressure, CPUPressure, or FilePressure is True (>=90% resource utilization on at least one Pod).
 	// - "MemoryPressure", "CPUPressure", "FilePressure": Per-resource pressure conditions (>=90% of JVM heap, CPU limit, or open file descriptors).
 	// - "UpgradeAvailable": True when a newer runtime BOM version is available (when version checking is enabled).
+	// - "TrafficBalanced": True when exchange traffic is balanced across replicas (or single replica); False when one or more replicas deviate beyond the configured threshold.
 	// - "CronJobExecution": Scheduling and last/next execution status for CronJob-backed applications.
 	// - "PrometheusPodMonitor", "GrafanaDashboard": Reconciliation outcome for optional Prometheus PodMonitor and Grafana dashboard resources.
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
