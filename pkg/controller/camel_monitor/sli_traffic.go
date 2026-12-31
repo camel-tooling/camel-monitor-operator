@@ -37,19 +37,8 @@ type podExchangeDelta struct {
 // using per-Pod interval deltas and updates the TrafficBalanced condition on targetApp.
 func setTrafficBalancedCondition(prevPods, currentPods []v1alpha1.PodInfo, targetApp *v1alpha1.CamelMonitor) {
 	activePods := filterPodsWithExchanges(currentPods)
-	if len(activePods) == 0 {
+	if len(activePods) < 2 {
 		targetApp.Status.RemoveCondition(v1alpha1.ConditionTypeTrafficBalanced)
-
-		return
-	}
-
-	if len(activePods) == 1 {
-		targetApp.Status.AddCondition(metav1.Condition{
-			Type:    v1alpha1.ConditionTypeTrafficBalanced,
-			Status:  metav1.ConditionTrue,
-			Reason:  "SingleReplica",
-			Message: "Single replica active",
-		})
 
 		return
 	}

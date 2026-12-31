@@ -66,7 +66,7 @@ const (
 	SLIExchangeDeviationMinWarmupSamples                   = "SLI_DEVIATION_MIN_WARMUP_SAMPLES"
 	defaultSLIExchangeDeviationMinWarmupSamples            = 5
 	SLITrafficBalanceMaxDeviationPercentage                = "SLI_TRAFFIC_BALANCE_MAX_DEVIATION_PERCENTAGE"
-	defaultSLITrafficBalanceMaxDeviationPercentage         = 50
+	defaultSLITrafficBalanceMaxDeviationPercentage         = 20
 	CamelMonitorObservabilityHealthPorts                   = "OBSERVABILITY_HEALTH_PORTS"
 	CamelMonitorObservabilityMetricsPorts                  = "OBSERVABILITY_METRICS_PORTS"
 	CamelMonitorObservabilityMetrics                       = "OBSERVABILITY_METRICS_ENDPOINTS"

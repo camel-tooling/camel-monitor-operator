@@ -177,12 +177,11 @@ func testVerifyDeployment(t *testing.T, image string) {
 								"Status": Equal(metav1.ConditionTrue),
 							}),
 						),
-						ContainElement(
+						Not(ContainElement(
 							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.ConditionTypeTrafficBalanced),
-								"Status": Equal(metav1.ConditionTrue),
+								"Type": Equal(v1alpha1.ConditionTypeTrafficBalanced),
 							}),
-						),
+						)),
 					),
 				}),
 			)

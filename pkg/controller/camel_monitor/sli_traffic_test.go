@@ -51,16 +51,17 @@ func TestSetTrafficBalancedCondition(t *testing.T) {
 		assert.Nil(t, target.Status.GetCondition(v1alpha1.ConditionTypeTrafficBalanced))
 	})
 
-	t.Run("reports True for single replica", func(t *testing.T) {
+	t.Run("removes condition for single replica", func(t *testing.T) {
 		target := monitorWithAnnotations(nil)
+		target.Status.AddCondition(metav1.Condition{
+			Type:   v1alpha1.ConditionTypeTrafficBalanced,
+			Status: metav1.ConditionTrue,
+			Reason: "TrafficBalanced",
+		})
 		current := []v1alpha1.PodInfo{podWithExchanges("pod-1", 100)}
 
 		setTrafficBalancedCondition(nil, current, target)
-
-		cond := target.Status.GetCondition(v1alpha1.ConditionTypeTrafficBalanced)
-		require.NotNil(t, cond)
-		assert.Equal(t, metav1.ConditionTrue, cond.Status)
-		assert.Equal(t, "SingleReplica", cond.Reason)
+		assert.Nil(t, target.Status.GetCondition(v1alpha1.ConditionTypeTrafficBalanced))
 	})
 
 	t.Run("reports Unknown when newly scaled pod has no previous baseline yet", func(t *testing.T) {
@@ -198,9 +199,9 @@ func TestSetTrafficBalancedCondition(t *testing.T) {
 	})
 
 	t.Run("respects custom max deviation threshold annotation", func(t *testing.T) {
-		// 65 vs 35 -> mean 50, deviation 30% -> False when threshold is 20%, True when default 50%
+		// 65 vs 35 -> mean 50, deviation 30% -> False with default 20%, True when threshold is 40%
 		target := monitorWithAnnotations(map[string]string{
-			v1alpha1.MonitorSLITrafficBalanceMaxDeviationPercentageAnnotation: "20",
+			v1alpha1.MonitorSLITrafficBalanceMaxDeviationPercentageAnnotation: "40",
 		})
 		prev := []v1alpha1.PodInfo{
 			podWithExchanges("pod-1", 0),
@@ -215,7 +216,7 @@ func TestSetTrafficBalancedCondition(t *testing.T) {
 
 		cond := target.Status.GetCondition(v1alpha1.ConditionTypeTrafficBalanced)
 		require.NotNil(t, cond)
-		assert.Equal(t, metav1.ConditionFalse, cond.Status)
+		assert.Equal(t, metav1.ConditionTrue, cond.Status)
 	})
 }
 
